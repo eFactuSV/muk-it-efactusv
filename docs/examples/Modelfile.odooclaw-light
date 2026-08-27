@@ -1,0 +1,4 @@
+FROM hf.co/nicolasramos/odooclaw-light-1.2b-ft:latest
+
+PARAMETER num_ctx 16384
+PARAMETER temperature 0

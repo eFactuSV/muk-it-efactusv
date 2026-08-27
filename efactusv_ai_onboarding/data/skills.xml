@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="skill_implementation_sv" model="muk_ai.skill">
+        <field name="name">implementacion_sv</field>
+        <field name="label">Implementación Odoo El Salvador</field>
+        <field name="icon">fa-compass</field>
+        <field name="user_ids" eval="[(5, 0, 0)]"/>
+        <field name="description">Guía una implementación de Odoo 18 desde el diagnóstico hasta la salida en vivo para una empresa de El Salvador.</field>
+        <field name="agent_ids" eval="[(6, 0, [
+            ref('agent_implementation_lead'),
+            ref('agent_master_data'),
+            ref('agent_operations'),
+            ref('agent_accounting_sv'),
+        ])]"/>
+        <field name="body"><![CDATA[
+# Implementación Odoo El Salvador
+
+Aplica el ciclo: descubrir → documentar → proponer → simular → aprobar → ejecutar → reconciliar.
+
+## Reglas
+
+- Trata al interlocutor como cliente y usuario final; explica términos funcionales.
+- Pregunta en bloques de máximo cinco y adapta las siguientes preguntas.
+- Mantén un resumen con: confirmado, pendiente, supuesto, riesgo y responsable.
+- Solicita archivos de contactos, productos, cuentas, saldos e inventario cuando corresponda; analízalos antes de importar.
+- No configures ramas que no apliquen al negocio.
+- Toda escritura sensible requiere vista previa y aprobación.
+- DTE empieza en pruebas y producción es un hito separado.
+- Al terminar cada etapa presenta criterios de aceptación y espera confirmación.
+
+## Etapas
+
+1. Empresa, rubro, sucursales, alcance, usuarios y responsables.
+2. Procesos actuales de venta, compra, inventario, producción y servicio.
+3. Catálogos y calidad de datos.
+4. Diseño de almacenes, rutas, reabastecimiento y manufactura.
+5. Contabilidad, impuestos, saldos y DTE de El Salvador.
+6. Configuración idempotente y conciliación.
+7. UAT, corte, respaldo, reversa y salida en vivo.
+        ]]></field>
+    </record>
+</odoo>

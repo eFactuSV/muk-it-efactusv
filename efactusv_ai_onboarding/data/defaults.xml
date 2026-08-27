@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="mail_bot_odooclaw.odooclaw_bot" model="res.users">
+        <field name="name">OdooClaw · Consultor eFactuSV</field>
+        <field name="active" eval="True"/>
+    </record>
+
+    <record id="base.main_company" model="res.company">
+        <field name="country_id" ref="base.sv"/>
+        <field name="default_ai_provider_id" ref="provider_ollama"/>
+        <field name="default_ai_agent_id" ref="agent_implementation_lead"/>
+    </record>
+
+    <record id="efactusv_ai_builder.agent_odoo_builder" model="muk_ai.agent">
+        <field name="model_id" ref="model_odooclaw_light"/>
+        <field name="allow_handoff" eval="True"/>
+        <field name="approval_mode">ask</field>
+    </record>
+
+    <record id="efactusv_ai_builder.ai_builder_provider_default" model="efactusv.ai.builder.provider">
+        <field name="provider_id" ref="provider_ollama"/>
+        <field name="model_id" ref="model_odooclaw_light"/>
+        <field name="agent_id" ref="efactusv_ai_builder.agent_odoo_builder"/>
+        <field name="approval_mode">ask</field>
+        <field name="max_iterations">12</field>
+    </record>
+
+    <record id="mail_bot_odooclaw.odooclaw_webhook_url_param" model="ir.config_parameter">
+        <field name="value">http://127.0.0.1:18790/webhook/odoo</field>
+    </record>
+</odoo>

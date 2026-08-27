@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="provider_ollama" model="muk_ai.provider">
+        <field name="name">ollama</field>
+        <field name="api_key">ollama</field>
+        <field name="max_tokens">2048</field>
+        <field name="request_timeout">120</field>
+        <field name="idle_timeout">90</field>
+        <field name="rate_limit">10</field>
+        <field name="sequence">1</field>
+    </record>
+
+    <record id="model_odooclaw_light" model="muk_ai.model">
+        <field name="name">OdooClaw Light 1.2B Local</field>
+        <field name="provider_id" ref="provider_ollama"/>
+        <field name="technical_name">odooclaw-light</field>
+        <field name="context_window">16384</field>
+        <field name="input_rate">0.0</field>
+        <field name="output_rate">0.0</field>
+        <field name="currency">USD</field>
+        <field name="notes">Modelo local Q4_K_M servido por Ollama con contexto operativo de 16k; sin costo por token.</field>
+    </record>
+
+    <record id="provider_ollama" model="muk_ai.provider">
+        <field name="default_model_id" ref="model_odooclaw_light"/>
+    </record>
+
+    <record id="ollama_api_base" model="ir.config_parameter">
+        <field name="key">efactusv_ai_onboarding.ollama_api_base</field>
+        <field name="value">http://127.0.0.1:11434/v1</field>
+    </record>
+</odoo>

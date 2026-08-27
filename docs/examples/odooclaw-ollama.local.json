@@ -1,0 +1,59 @@
+{
+  "agents": {
+    "defaults": {
+      "workspace": "/home/kevin/PycharmProjects/odoo18/muk-it-efactusv/docs/examples/odooclaw-workspace",
+      "restrict_to_workspace": true,
+      "model_name": "odooclaw-light-local",
+      "max_tokens": 2048,
+      "temperature": 0.0,
+      "max_tool_iterations": 3,
+      "context_window_tokens": 16384,
+      "tool_result_max_chars": 4000
+    }
+  },
+  "model_list": [
+    {
+      "model_name": "odooclaw-light-local",
+      "model": "ollama/odooclaw-light",
+      "api_key": "ollama",
+      "api_base": "http://127.0.0.1:11434/v1",
+      "prompt_tools_in_text": false,
+      "request_timeout": 120
+    }
+  ],
+  "channels": {
+    "odoo": {
+      "enabled": true,
+      "webhook_host": "127.0.0.1",
+      "webhook_port": 18790,
+      "webhook_path": "/webhook/odoo",
+      "target_db": "db_efactusv_ai",
+      "allow_from": [],
+      "allow_group_mentions": false
+    }
+  },
+  "tools": {
+    "mcp": {
+      "enabled": true,
+      "servers": {
+        "odoo-mcp": {
+          "enabled": true,
+          "exclude_from_auto_register": true,
+          "command": "/tmp/odooclaw-mcp-venv/bin/python",
+          "args": [
+            "-m",
+            "odoo_mcp.server"
+          ],
+          "env": {
+            "PYTHONUNBUFFERED": "1",
+            "PYTHONPATH": "/home/kevin/PycharmProjects/odoo18/odooclaw/odooclaw/workspace/skills/odoo-mcp/src",
+            "ODOO_URL": "http://127.0.0.1:8089",
+            "ODOO_DB": "db_efactusv_ai",
+            "ODOO_USERNAME": "admin",
+            "ODOO_PASSWORD": "admin"
+          }
+        }
+      }
+    }
+  }
+}
