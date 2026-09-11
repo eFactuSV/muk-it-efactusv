@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <function model="muk_mcp_access.model" name="_setup_consultant_access"/>
+</odoo>

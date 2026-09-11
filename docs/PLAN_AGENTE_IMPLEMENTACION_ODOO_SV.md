@@ -227,8 +227,6 @@ El agente debe producir, como minimo:
 
 - Odoo: `base`, `contacts`, `mail`.
 - AI/MCP: `muk_ai`, `muk_ai_skills`, `muk_mcp`, `muk_mcp_access`.
-- Constructor controlado: `ai_builder_customization`,
-  `efactusv_ai_builder`.
 - Localizacion: `account`, `l10n_sv_efactusv`.
 - Agente externo del piloto: `mail_bot_odooclaw`.
 

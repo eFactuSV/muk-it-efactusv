@@ -15,18 +15,6 @@ class OllamaProvider(OpenAIProvider):
     supports_image_generation = False
     supports_code_interpreter = False
 
-    onboarding_welcome = """Soy tu Consultor de Implementación eFactuSV. Te acompañaré por etapas para configurar Odoo de acuerdo con la operación real de tu empresa en El Salvador.
-
-Para comenzar, cuéntame:
-
-1. ¿Cuál es la razón social o nombre comercial de la empresa?
-2. ¿Cuál es su giro o actividad económica principal?
-3. ¿Qué productos o servicios vende?
-4. ¿Cuántas sucursales, bodegas o puntos de venta tiene?
-5. ¿Qué procesos son prioridad para la primera salida: ventas, compras, inventario, producción, contabilidad o DTE?
-
-Con estas respuestas prepararé el primer diagnóstico; todavía no modificaré ningún dato."""
-
     @property
     def api_url(self) -> str:
         """Return the configurable local Ollama OpenAI endpoint."""
@@ -40,56 +28,30 @@ Con estas respuestas prepararé el primer diagnóstico; todavía no modificaré 
             .rstrip("/")
         )
 
-    def request(
-        self,
-        inputs,
-        tools_schema=None,
-        text_schema=None,
-        on_delta=None,
-        model=None,
-        enable_web_search=False,
-        enable_image_generation=False,
-        enable_code_interpreter=False,
-        extra=None,
-    ) -> dict:
-        """Return a stable discovery opening, then delegate to Ollama."""
-        texts = []
-        assistant_seen = False
-        for item in inputs or []:
-            if not isinstance(item, dict):
-                continue
-            assistant_seen = assistant_seen or item.get("role") == "assistant"
-            content = item.get("content") or []
-            if isinstance(content, str):
-                texts.append(content)
-                continue
-            for block in content:
-                if isinstance(block, dict) and block.get("type") == "input_text":
-                    texts.append(block.get("text") or "")
-        is_onboarding = any(
-            "Consultor de Implementación eFactuSV" in text for text in texts
-        )
-        if is_onboarding and not assistant_seen:
-            if callable(on_delta):
-                on_delta("text", {"delta": self.onboarding_welcome})
-            return {
-                "text": self.onboarding_welcome,
-                "tool_calls": [],
-                "carry_inputs": [],
-                "usage": {
-                    "input_tokens": 0,
-                    "output_tokens": 0,
-                    "cache_read_tokens": 0,
-                },
+    @classmethod
+    def _compact_tool_schema(cls, value):
+        """Keep the full schema contract, with short descriptions for small models.
+
+        Long examples compete with the actual user request in OdooClaw Light.
+        Copy recursively so MuK's cached schema and validation stay untouched.
+        """
+        if isinstance(value, list):
+            return [cls._compact_tool_schema(item) for item in value]
+        if not isinstance(value, dict):
+            return value
+        result = {}
+        for key, item in value.items():
+            if key == 'description' and isinstance(item, str):
+                result[key] = item.split('\n', 1)[0].split('Example', 1)[0][:180]
+            else:
+                result[key] = cls._compact_tool_schema(item)
+        return result
+
+    def _invoke(self, body, on_delta):
+        if body.get('model', '').split(':', 1)[0] == 'odooclaw-light':
+            body = {
+                **body,
+                'temperature': 0,
+                'tools': self._compact_tool_schema(body.get('tools', [])),
             }
-        return super().request(
-            inputs=inputs,
-            tools_schema=tools_schema,
-            text_schema=text_schema,
-            on_delta=on_delta,
-            model=model,
-            enable_web_search=enable_web_search,
-            enable_image_generation=enable_image_generation,
-            enable_code_interpreter=enable_code_interpreter,
-            extra=extra,
-        )
+        return super()._invoke(body, on_delta)

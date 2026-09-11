@@ -3,37 +3,11 @@ import secrets
 import threading
 
 import requests
-from markupsafe import Markup
 
 from odoo import api, models, tools
 
 
 _logger = logging.getLogger(__name__)
-
-_ONBOARDING_TERMS = (
-    "implementación",
-    "implementacion",
-    "implementar",
-    "levantamiento",
-    "cliente nuevo",
-    "empecemos desde cero",
-)
-
-_ONBOARDING_WELCOME = Markup(
-    """<p>¡Hola! Soy <strong>OdooClaw · Consultor eFactuSV</strong>. """
-    "Antes de configurar o crear datos, haré un levantamiento funcional breve.</p>"
-    "<ol>"
-    "<li>¿Cuál es la razón social, nombre comercial, NIT, NRC y giro de la empresa?</li>"
-    "<li>¿Qué productos o servicios vende y por cuáles canales?</li>"
-    "<li>¿Cuántas sucursales, almacenes, ubicaciones, rutas o puntos de venta maneja?</li>"
-    "<li>¿Qué procesos desea priorizar: ventas, compras, inventario, fabricación, "
-    "contabilidad o DTE?</li>"
-    "<li>¿Tiene archivos para importar contactos, productos, existencias o saldos iniciales?</li>"
-    "</ol>"
-    "<p>Puede responder este primer bloque en sus propias palabras. No modificaré "
-    "Odoo sin mostrarle antes una vista previa y pedirle aprobación.</p>"
-)
-
 
 class MailThread(models.AbstractModel):
     """Compatibility bridge for the token-aware OdooClaw gateway.
@@ -70,19 +44,6 @@ class MailThread(models.AbstractModel):
             return message
 
         body_text = tools.html2plaintext(message.body)
-        if is_dm and any(term in body_text.lower() for term in _ONBOARDING_TERMS):
-            channel.with_user(bot_user).message_post(
-                body=_ONBOARDING_WELCOME,
-                author_id=bot_user.partner_id.id,
-                message_type="comment",
-            )
-            bot_member = channel.channel_member_ids.filtered(
-                lambda member: member.partner_id.id == bot_partner_id
-            )
-            if bot_member:
-                bot_member.sudo()._notify_typing(is_typing=False)
-            return message
-
         payload = {
             "message_id": message.id,
             "model": message.model,

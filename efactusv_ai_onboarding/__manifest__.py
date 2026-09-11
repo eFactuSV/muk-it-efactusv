@@ -6,10 +6,10 @@ eFactuSV AI Implementation Onboarding
 =====================================
 
 Instalador reproducible del entorno funcional inicial: aplicaciones de negocio,
-localización fiscal salvadoreña, DTE, MuK AI/MCP, AI Builder y OdooClaw. Incluye
-un proveedor Ollama local y agentes especializados con aprobación de escrituras.
+localización fiscal salvadoreña, DTE, MuK AI/MCP y OdooClaw. Incluye
+un proveedor Ollama local y un consultor integral con aprobación de escrituras.
     """,
-    "version": "18.0.1.1.0",
+    "version": "18.0.1.2.0",
     "category": "Productivity",
     "author": "eFactuSV",
     "website": "https://efactusv.com",
@@ -22,13 +22,14 @@ un proveedor Ollama local y agentes especializados con aprobación de escrituras
         "project",
         "muk_ai_skills",
         "muk_mcp_access",
-        "efactusv_ai_builder",
         "mail_bot_odooclaw",
         "l10n_sv_edi_purchase",
         "l10n_sv_edi_dte_send",
+        "l10n_sv_edi_tax_book",
     ],
     "data": [
         "data/provider.xml",
+        "data/mcp_access.xml",
         "data/agents.xml",
         "data/skills.xml",
         "data/defaults.xml",

@@ -8,12 +8,11 @@
         <field name="description">Guía una implementación de Odoo 18 desde el diagnóstico hasta la salida en vivo para una empresa de El Salvador.</field>
         <field name="agent_ids" eval="[(6, 0, [
             ref('agent_implementation_lead'),
-            ref('agent_master_data'),
-            ref('agent_operations'),
-            ref('agent_accounting_sv'),
         ])]"/>
         <field name="body"><![CDATA[
 # Implementación Odoo El Salvador
+
+Activa este flujo solamente cuando el usuario solicite implementar o diagnosticar su empresa. No lo inicies por un saludo ni por una consulta puntual. Usa el contexto de empresa y usuario; pregunta solo datos faltantes.
 
 Aplica el ciclo: descubrir → documentar → proponer → simular → aprobar → ejecutar → reconciliar.
 
