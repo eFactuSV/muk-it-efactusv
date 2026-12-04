@@ -9,7 +9,7 @@ Instalador reproducible del entorno funcional inicial: aplicaciones de negocio,
 localización fiscal salvadoreña, DTE, MuK AI/MCP y OdooClaw. Incluye
 un proveedor Ollama local y un consultor integral con aprobación de escrituras.
     """,
-    "version": "18.0.1.2.0",
+    "version": "18.0.1.3.0",
     "category": "Productivity",
     "author": "eFactuSV",
     "website": "https://efactusv.com",

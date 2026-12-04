@@ -6,7 +6,7 @@
     </record>
 
     <record id="base.main_company" model="res.company">
-        <field name="default_ai_provider_id" ref="provider_ollama"/>
+        <field name="default_ai_provider_id" ref="muk_ai.provider_openai"/>
         <field name="default_ai_agent_id" ref="agent_implementation_lead"/>
     </record>
 

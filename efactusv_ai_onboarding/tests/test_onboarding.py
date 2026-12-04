@@ -10,12 +10,19 @@ class TestAIOnboarding(TransactionCase):
     def test_local_provider_and_defaults(self):
         provider = self.env.ref('efactusv_ai_onboarding.provider_ollama')
         model = self.env.ref('efactusv_ai_onboarding.model_odooclaw_light')
+        luna = self.env.ref('muk_ai.provider_openai')
+        luna_model = self.env.ref('efactusv_ai_onboarding.model_luna')
         agent = self.env.ref('efactusv_ai_onboarding.agent_implementation_lead')
         self.assertEqual(provider.name, 'ollama')
         self.assertEqual(provider.default_model_id, model)
         self.assertEqual(model.technical_name, 'odooclaw-light')
         self.assertEqual(model.context_window, 16384)
-        self.assertEqual(self.env.company.default_ai_provider_id, provider)
+        self.assertEqual(self.env.company.default_ai_provider_id, luna)
+        self.assertEqual(luna.default_model_id, luna_model)
+        self.assertEqual(luna_model.technical_name, 'us.openai.gpt-5.6-luna')
+        self.assertEqual(luna_model.reasoning_effort_default, 'low')
+        self.assertEqual(agent.model_id, luna_model)
+        self.assertEqual(agent.reasoning_effort, 'low')
         self.assertEqual(self.env.company.default_ai_agent_id, agent)
         self.assertEqual(agent.approval_mode, 'ask')
 
@@ -25,6 +32,31 @@ class TestAIOnboarding(TransactionCase):
             'efactusv_ai_onboarding.ollama_api_base', 'http://ollama.test:11434/v1/',
         )
         self.assertEqual(client.api_url, 'http://ollama.test:11434/v1')
+
+    def test_luna_endpoint_is_configurable(self):
+        client = self.env.ref('muk_ai.provider_openai')._get_client()
+        self.assertEqual(
+            client.api_url,
+            'https://bedrock-runtime.us-east-1.amazonaws.com/openai/v1',
+        )
+        self.env['ir.config_parameter'].sudo().set_param(
+            'efactusv_ai_onboarding.openai_api_base',
+            'https://api.openai.com/v1/',
+        )
+        self.assertEqual(client.api_url, 'https://api.openai.com/v1')
+        self.env['ir.config_parameter'].sudo().set_param(
+            'efactusv_ai_onboarding.openai_model',
+            'gpt-5.6-luna',
+        )
+        provider = self.env.ref('muk_ai.provider_openai')
+        provider.sudo().write({'api_key': 'test-key'})
+        with patch.object(
+            OpenAIProvider, "_invoke", return_value={"text": "ok"}
+        ) as invoke:
+            client.request(inputs=[], extra={"reasoning_effort": "low"})
+        body = next(arg for arg in invoke.call_args.args if isinstance(arg, dict))
+        self.assertEqual(body["model"], "gpt-5.6-luna")
+        self.assertEqual(body["reasoning"]["effort"], "low")
 
     def test_first_message_reaches_model(self):
         client = self.env.ref('efactusv_ai_onboarding.provider_ollama')._get_client()

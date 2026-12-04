@@ -29,4 +29,35 @@
         <field name="key">efactusv_ai_onboarding.ollama_api_base</field>
         <field name="value">http://127.0.0.1:11434/v1</field>
     </record>
+
+    <record id="model_luna" model="muk_ai.model">
+        <field name="name">GPT-5.6 Luna</field>
+        <field name="provider_id" ref="muk_ai.provider_openai"/>
+        <field name="technical_name">us.openai.gpt-5.6-luna</field>
+        <field name="context_window">272000</field>
+        <field name="reasoning_efforts" eval="['low', 'medium', 'high', 'xhigh', 'max']"/>
+        <field name="reasoning_effort_default">low</field>
+        <field name="input_rate">0.20</field>
+        <field name="output_rate">1.20</field>
+        <field name="cache_read_rate">0.02</field>
+        <field name="cache_write_rate">0.25</field>
+        <field name="currency">USD</field>
+        <field name="notes">Consultor por defecto del SaaS. La URL y el identificador que viajan a la API salen de efactusv_ai_onboarding.openai_api_base y openai_model. Bedrock: us.openai.gpt-5.6-luna. API de OpenAI: gpt-5.6-luna en https://api.openai.com/v1. La clave no se guarda en el repositorio.</field>
+    </record>
+
+    <record id="muk_ai.provider_openai" model="muk_ai.provider">
+        <field name="default_model_id" ref="model_luna"/>
+        <field name="max_tokens">4096</field>
+        <field name="request_timeout">120</field>
+        <field name="idle_timeout">90</field>
+    </record>
+
+    <record id="openai_api_base" model="ir.config_parameter">
+        <field name="key">efactusv_ai_onboarding.openai_api_base</field>
+        <field name="value">https://bedrock-runtime.us-east-1.amazonaws.com/openai/v1</field>
+    </record>
+    <record id="openai_model" model="ir.config_parameter">
+        <field name="key">efactusv_ai_onboarding.openai_model</field>
+        <field name="value">us.openai.gpt-5.6-luna</field>
+    </record>
 </odoo>

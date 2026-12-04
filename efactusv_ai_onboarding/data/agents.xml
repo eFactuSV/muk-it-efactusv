@@ -4,7 +4,8 @@
         <field name="name">Consultor Odoo</field>
         <field name="sequence">1</field>
         <field name="description">Tu consultor de empresa: implementación, datos maestros, procesos, inventario, contabilidad, localización, DTE y libros fiscales.</field>
-        <field name="model_id" ref="model_odooclaw_light"/>
+        <field name="model_id" ref="model_luna"/>
+        <field name="reasoning_effort">low</field>
         <field name="allow_handoff" eval="True"/>
         <field name="approval_mode">ask</field>
         <field name="tool_filter" eval="[
