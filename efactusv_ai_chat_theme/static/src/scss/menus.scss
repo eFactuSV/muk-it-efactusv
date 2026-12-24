@@ -87,11 +87,10 @@
         .mk_tools_section + .mk_tools_section {
             border-top-color: map-get($t, 'border');
         }
+        // Conserva .text-uppercase: tools_menu.test.js lee el rótulo tal como se ve.
         .mk_tools_title {
             padding: 0.25rem 0.625rem;
             font-size: 0.75rem;
-            letter-spacing: 0;
-            text-transform: none !important; // .text-uppercase
         }
         .mk_tools_source {
             min-height: 36px;

@@ -135,6 +135,7 @@ $ef-chat-agents: (
     }
 }
 
+// Alto contraste del sistema. Va en el último archivo porque corrige a varios.
 @media (forced-colors: active) {
     #{$ef-chat} {
         // El relleno desaparece: selección y estado pasan a contorno.
