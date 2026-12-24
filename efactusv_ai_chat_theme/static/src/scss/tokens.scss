@@ -183,8 +183,8 @@ $ef-chat: '.mk_chat.mk_chat';
 }
 
 // Ventana baja: móvil en horizontal o zoom del 200 % en un portátil.
-@mixin ef-chat-short {
-    @media (max-height: 30rem) {
+@mixin ef-chat-short($height: 30rem) {
+    @media (max-height: $height) {
         @content;
     }
 }

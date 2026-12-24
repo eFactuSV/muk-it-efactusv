@@ -113,10 +113,9 @@ $ef-chat-agents: (
 
     @container ef-main (max-width: 560px) {
         .mk_wait_bar {
-            flex: 0 9999 auto;
+            flex: none;
             flex-wrap: wrap;
             row-gap: 0.5rem !important; // .gap-2
-            overflow-y: auto;
             > .d-flex {
                 flex-basis: calc(100% - 2rem);
             }
@@ -137,9 +136,50 @@ $ef-chat-agents: (
         .mk_run_card_docked {
             max-height: #{'max(42px, 16dvh)'};
         }
+    }
+    // La espera vuelve entonces a una sola línea: lo que se desplaza es el texto y
+    // los dos botones quedan siempre a la vista. Empieza antes, a 560 px, porque en
+    // la columna más estrecha la barra entera mide casi 200 px.
+    @include ef-chat-short(35rem) {
         @container ef-main (max-width: 560px) {
             .mk_wait_bar {
-                max-height: #{'max(42px, 16dvh)'};
+                flex-wrap: nowrap;
+                > .d-flex {
+                    flex-basis: 0;
+                    max-height: 2.5rem;
+                    overflow-y: auto;
+                }
+                .mk_wait_bar_line,
+                .mk_wait_bar_note {
+                    flex: none;
+                    overflow-wrap: anywhere;
+                    white-space: normal;
+                }
+                .btn {
+                    flex: none;
+                }
+            }
+        }
+        // Donde el texto no cabe al lado, pasa debajo de los botones.
+        @container ef-main (max-width: 370px) {
+            .mk_wait_bar {
+                flex-wrap: wrap;
+                gap: 0.25rem !important; // .gap-2
+                max-height: #{'max(3.5rem, 16dvh)'};
+                padding-block: 0.25rem;
+                overflow-y: auto;
+                > .d-flex {
+                    flex-basis: calc(100% - 2rem);
+                    max-height: none;
+                }
+                .btn {
+                    flex: 1 1 calc(50% - 0.125rem);
+                    order: -1;
+                    min-height: 36px;
+                    padding: 0.125rem 0.25rem;
+                    line-height: 1.2;
+                    white-space: normal !important; // .text-nowrap
+                }
             }
         }
     }
