@@ -56,6 +56,13 @@ raíz (`.mk_chat.mk_chat`) y sube un escalón la especificidad.
 `!important` aparece solo donde el original ya lo usa, casi siempre por una utilidad de
 Bootstrap (`.gap-2`, `.mt-1`). El comentario de cada línea dice cuál.
 
+## Columnas estrechas
+
+El lateral se puede ensanchar hasta 520 px y el panel de artefactos ocupa otra parte, así
+que la conversación puede quedarse en unos 190 px aunque la ventana sea ancha. Por eso el
+compositor y las tarjetas se adaptan al ancho de su columna, con el contenedor `ef-main`,
+y no al de la ventana. Ningún control se oculta: los que no caben bajan de fila.
+
 ## Al actualizar `muk_ai`
 
 Si una actualización renombra o quita un nodo heredado, Odoo no puede montar esa
@@ -70,13 +77,16 @@ se pierde ningún atributo ni ninguna clase.
 | `muk_ai.ChatSidebar` | `.mk_space_auto_label` |
 | `muk_ai.ChatSidebarItem` | `.mk_sidebar_name`, `.mk_sidebar_label` |
 | `muk_ai.ChatSidebarSpace` | `.mk_space_name` |
-| `muk_ai.ChatComposer` | `.mk_composer_meta` (se mueve antes de `.mk_composer_right`), `.mk_slash_popover`, sus opciones, el cuadro de texto |
-| `muk_ai.ChatWindow` | `.mk_window_actions` (se mueve después de `.mk_window_header`), `.mk_window_header`, `.mk_window_btn`, `.mk_messages` |
+| `muk_ai.ChatComposer` | `.mk_composer_meta` (se mueve dentro de `.mk_composer_right`, antes de `.mk_send`), `.mk_slash_popover`, las opciones de `pickAgent` y `pickSlashCommand`, el cuadro de texto |
+| `muk_ai.ChatWindow` | `.mk_window_actions` (se mueve después de `.mk_window_header`), `.mk_window_header`, los `.mk_window_btn` de `onFullscreen`, `onToggleMinimized` y `onClose`, `.mk_messages` |
 | `muk_ai.AskCard` | `.mk_ask_option` y su casilla |
 | `muk_ai.ToolCard`, `muk_ai.ToolGroup` | `.mk_tool_head`, `.mk_tool_group_head` |
 | `muk_ai.AttachmentCard` | `.mk_att_card` |
 | `muk_ai.UsageMeter` | `.mk_usage_meter` |
 | `muk_ai.ChatArtifactsPanel` | `.mk_artifacts_tab` |
+
+Los nodos se buscan por su clase y, si varios la comparten, por la función a la que llaman.
+Un cambio de icono o de texto no los pierde.
 
 Un cambio de clases en `muk_ai` que no afecte a estos nodos no rompe nada: la pieza
 nueva se ve con el estilo original y los colores del tema.
@@ -102,5 +112,11 @@ odoo-bin -d <base> -i efactusv_ai_chat_theme --test-enable \
     --test-tags /efactusv_ai_chat_theme --stop-after-init
 ```
 
-`tests/test_theme.py` comprueba contraste, alcance, compilación y plantillas.
-`static/tests/theme.test.js` comprueba el teclado con Hoot.
+`tests/test_theme.py` comprueba contraste, compilación, plantillas y alcance: que ningún
+selector del CSS compilado salga del chat.
+
+`static/tests/theme.test.js` comprueba con Hoot el teclado y la distribución: que cada
+botón del compositor reciba su clic en columnas de 190 a 900 px, que una aprobación
+muestre entero el nombre del registro, que el botón de copiar no tape el código y que el
+panel del medidor quepa. `tests/test_js.py` lo ejecuta en una ventana de escritorio y en
+otra de 320 px, porque los estilos dependen del ancho real.
