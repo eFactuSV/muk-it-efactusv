@@ -233,10 +233,38 @@
             min-height: 40px;
             padding-block: 3px;
         }
+        // La búsqueda se queda en una fila. Lo que encoge es el campo, nunca por
+        // debajo de lo que hace falta para escribir.
         .mk_search_bar {
             flex-wrap: nowrap;
             gap: 0.125rem !important; // .gap-2
             padding-inline: 0.5rem;
+        }
+        .mk_search_field {
+            flex-basis: 0;
+        }
+        .mk_search_counter {
+            flex: none;
+        }
+        @container ef-main (max-width: 300px) {
+            .mk_search_bar {
+                gap: 0 !important; // .gap-2
+                padding-inline: 0.25rem;
+            }
+            .mk_search_field {
+                padding-inline: 0.25rem;
+            }
+            .mk_search_bar_icon {
+                display: none;
+            }
+            .mk_search_counter {
+                padding-inline-start: 0.25rem;
+            }
+            .mk_search_prev,
+            .mk_search_next,
+            .mk_search_close {
+                width: 28px;
+            }
         }
     }
 }
