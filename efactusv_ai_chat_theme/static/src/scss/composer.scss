@@ -153,6 +153,12 @@
         visibility: visible;
     }
 
+    // En pantallas estrechas muk_ai quita la etiqueta; basta con que no se vea.
+    .mk_pill_label {
+        @media (max-width: 767.98px) {
+            @include ef-chat-unseen;
+        }
+    }
     // Píldoras de sesión: silenciosas mientras el modo es el normal.
     .mk_approval_pill,
     .mk_session_pill {
@@ -363,7 +369,9 @@
         }
     }
     @container ef-main (max-width: 560px) {
-        .mk_composer .mk_pill_label,
+        .mk_composer .mk_pill_label {
+            @include ef-chat-unseen;
+        }
         .mk_composer .mk_pill_caret {
             display: none;
         }

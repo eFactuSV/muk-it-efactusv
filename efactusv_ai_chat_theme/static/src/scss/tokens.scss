@@ -171,6 +171,17 @@ $ef-chat: '.mk_chat.mk_chat';
     }
 }
 
+// Fuera de la vista, pero no del nombre que anuncian los lectores de pantalla.
+@mixin ef-chat-unseen {
+    display: block;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
 // Escala común a claro y oscuro: retícula de 4 px, letra nunca menor de 12 px.
 @mixin ef-chat-scale {
     --ef-text-xs: 0.75rem;
