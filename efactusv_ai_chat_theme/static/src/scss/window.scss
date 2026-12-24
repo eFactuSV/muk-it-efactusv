@@ -1,0 +1,156 @@
+// Ventana flotante: el mismo chat en 380 px. El ancho lo fija el JS del dock.
+
+.mk_window {
+    position: relative;
+    border-radius: var(--ef-radius-lg) var(--ef-radius-lg) 0 0;
+    background: var(--mk-bg);
+    color: var(--mk-text);
+    box-shadow:
+        0 0 0 1px var(--mk-border-strong),
+        var(--ef-shadow);
+}
+
+#{$ef-chat} {
+    // Solo la conversación cede altura; cabecera y compositor no se recortan.
+    > .mk_window_header,
+    > .mk_window_subheader,
+    > .mk_window_composer {
+        flex: 0 0 auto;
+    }
+
+    // La cabecera es un control para plegar, no un cartel: superficie neutra.
+    .mk_window_header {
+        min-height: 44px;
+        gap: 0.5rem;
+        padding: 0.375rem 0.625rem;
+        border-bottom: 1px solid var(--mk-border);
+        background: var(--mk-bg-muted);
+        color: var(--mk-text);
+        &:hover {
+            background: var(--ef-hover);
+        }
+        &:focus-visible {
+            outline-offset: -2px;
+        }
+        .mk_avatar[class*='mk_state_'] {
+            width: 24px;
+            height: 24px;
+            font-size: 0.6875rem;
+        }
+        .mk_window_title {
+            color: var(--mk-text);
+            font-size: var(--ef-text-md);
+            font-weight: 600;
+            text-align: start;
+        }
+        // Hueco para las acciones, que la plantilla saca del botón.
+        padding-inline-end: calc(3 * var(--ef-hit) + 0.75rem);
+    }
+    &.mk_window_min .mk_window_header {
+        border-bottom: 0;
+    }
+    > .mk_window_actions {
+        position: absolute;
+        top: 0;
+        inset-inline-end: 0.375rem;
+        z-index: 1;
+        display: inline-flex;
+        align-items: center;
+        gap: 0;
+        height: 44px;
+        margin: 0;
+        .mk_window_btn {
+            @include ef-chat-icon-button;
+            cursor: pointer;
+            &:hover {
+                background: var(--mk-bg);
+                color: var(--mk-text);
+            }
+        }
+    }
+
+    .mk_window_subheader {
+        flex-wrap: wrap;
+        gap: 0.125rem;
+        padding: 0.25rem 0.375rem;
+        border-bottom: 1px solid var(--mk-border);
+        background: var(--mk-bg);
+        font-size: var(--ef-text-xs);
+        .mk_session_pill {
+            background: transparent;
+            &:hover {
+                background: var(--ef-hover);
+            }
+        }
+        .mk_ctx_chip {
+            height: 28px;
+            padding: 0 0.5rem;
+            background: var(--ef-select);
+            color: var(--mk-primary);
+            .btn {
+                min-width: 24px;
+                min-height: 24px;
+                font-size: inherit;
+                line-height: 24px;
+            }
+            .mk_ctx_unpin {
+                margin-bottom: 0;
+            }
+        }
+        .mk_usage {
+            margin-left: 0;
+            margin-inline-start: auto;
+        }
+    }
+
+    .mk_window_inner {
+        padding: 0.875rem 0.875rem 0.25rem;
+        .mk_turn {
+            margin-bottom: 0.25rem;
+        }
+        .mk_bubble {
+            max-width: 88%;
+            padding: 0.5rem 0.75rem;
+            font-size: var(--ef-prose);
+        }
+        .mk_bubble_assistant {
+            max-width: 100%;
+            padding: 0;
+            &.mk_ask_simple {
+                padding: 0 0.75rem 0.75rem;
+                > strong {
+                    margin-inline: -0.75rem !important; // .mb-1 y compañía
+                    padding-inline: 0.75rem;
+                }
+            }
+        }
+        .mk_tool {
+            max-width: 100%;
+        }
+    }
+
+    .mk_window_composer {
+        padding: 0.5rem;
+        border-top: 0;
+        background: var(--mk-bg);
+        .mk_composer {
+            padding: 0.25rem;
+            border-radius: var(--ef-radius);
+        }
+        .mk_composer textarea {
+            padding: 0.375rem 0.5rem;
+            font-size: var(--ef-text-md);
+        }
+        .mk_composer_readonly {
+            padding: 0.5rem 0.75rem;
+            border: 1px solid var(--mk-border);
+            border-radius: var(--ef-radius);
+            background: var(--mk-bg-muted);
+        }
+        @include ef-chat-touch {
+            .mk_composer textarea {
+                font-size: 1rem;
+            }
+        }
+    }
+}

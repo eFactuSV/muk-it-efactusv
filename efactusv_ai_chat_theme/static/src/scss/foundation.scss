@@ -1,0 +1,194 @@
+// Base: tipografía, foco, botones y utilidades dentro del chat.
+
+@mixin ef-chat-icon-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: var(--ef-hit);
+    height: var(--ef-hit);
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--ef-radius);
+    background: transparent;
+    color: var(--mk-text-muted);
+    font-size: 0.875rem;
+    line-height: 1;
+    text-decoration: none;
+    transition:
+        background-color var(--ef-fast) var(--ef-ease),
+        color var(--ef-fast) var(--ef-ease);
+    // En táctil el hover se queda pegado tras tocar y parece un estado activo.
+    @media (hover: hover) {
+        &:hover {
+            background: var(--ef-hover);
+            color: var(--mk-text);
+        }
+    }
+}
+
+@mixin ef-chat-truncate {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+@mixin ef-chat-popover {
+    border: 1px solid var(--mk-border-strong);
+    border-radius: var(--ef-radius-lg);
+    background: var(--ef-bg-raised);
+    box-shadow: var(--ef-shadow);
+}
+
+@mixin ef-chat-buttons {
+    .btn-primary {
+        --btn-color: #fff;
+        --btn-bg: var(--mk-primary-fill);
+        --btn-border-color: var(--mk-primary-fill);
+        --btn-hover-color: #fff;
+        --btn-hover-bg: var(--ef-fill-hover);
+        --btn-hover-border-color: var(--ef-fill-hover);
+        --btn-active-color: #fff;
+        --btn-active-bg: var(--ef-fill-press);
+        --btn-active-border-color: var(--ef-fill-press);
+        --btn-active-shadow: none;
+        --btn-disabled-color: var(--mk-text-muted);
+        --btn-disabled-bg: var(--mk-bg-soft);
+        --btn-disabled-border-color: var(--mk-border);
+        --btn-disabled-opacity: 1;
+    }
+    .btn-outline-primary,
+    .btn-outline-danger,
+    .btn-secondary,
+    .btn-light {
+        --btn-color: var(--mk-text);
+        --btn-bg: var(--mk-bg);
+        --btn-border-color: var(--mk-border-strong);
+        --btn-hover-color: var(--mk-text);
+        --btn-hover-bg: var(--ef-hover);
+        --btn-hover-border-color: var(--ef-control);
+        --btn-active-color: var(--mk-text);
+        --btn-active-bg: var(--ef-select);
+        --btn-active-border-color: var(--mk-primary);
+        --btn-active-shadow: none;
+        --btn-disabled-color: var(--mk-text-muted);
+        --btn-disabled-bg: var(--mk-bg-muted);
+        --btn-disabled-border-color: var(--mk-border);
+        --btn-disabled-opacity: 1;
+    }
+    .btn-outline-primary {
+        --btn-color: var(--mk-primary);
+        --btn-hover-color: var(--mk-primary);
+    }
+    .btn-outline-danger {
+        --btn-color: var(--mk-danger);
+        --btn-hover-color: var(--mk-danger);
+        --btn-hover-bg: var(--ef-danger-bg);
+        --btn-hover-border-color: var(--mk-danger);
+        --btn-active-color: var(--mk-danger);
+        --btn-active-bg: var(--ef-danger-bg);
+        --btn-active-border-color: var(--mk-danger);
+    }
+    .btn-link {
+        --btn-color: var(--mk-primary);
+        --btn-hover-color: var(--mk-primary);
+        --btn-active-color: var(--mk-primary);
+        --btn-disabled-color: var(--mk-text-muted);
+        &:hover {
+            text-decoration: underline;
+            text-underline-offset: 2px;
+        }
+    }
+    .btn-sm:not(.btn-link) {
+        --btn-padding-y: 0.25rem;
+        --btn-padding-x: 0.75rem;
+        --btn-font-size: var(--ef-text-sm);
+    }
+}
+
+#{$ef-chat} {
+    background: var(--mk-bg);
+    color: var(--mk-text);
+    font-size: var(--ef-text-md);
+    accent-color: var(--mk-primary-fill);
+    scrollbar-color: var(--mk-border-strong) transparent;
+
+    ::selection {
+        background: rgba(var(--mk-primary-rgb), 0.22);
+    }
+
+    // Un solo indicador de foco, siempre visible, para todo el chat.
+    :focus-visible {
+        outline: 2px solid var(--ef-focus);
+        outline-offset: 2px;
+    }
+    .btn {
+        --btn-focus-box-shadow: none;
+        transition:
+            background-color var(--ef-fast) var(--ef-ease),
+            border-color var(--ef-fast) var(--ef-ease),
+            color var(--ef-fast) var(--ef-ease);
+    }
+    .form-control:focus {
+        box-shadow: none;
+    }
+
+    // Utilidades de Bootstrap con color literal y !important en origen: los
+    // grises de Odoo no llegan a 4.5:1 sobre estas superficies.
+    .text-muted {
+        color: var(--mk-text-muted) !important;
+    }
+    .text-body {
+        color: var(--mk-text) !important;
+    }
+    .text-primary {
+        color: var(--mk-primary) !important;
+    }
+    .text-success {
+        color: var(--mk-success) !important;
+    }
+    .text-danger:not(.btn) {
+        color: var(--mk-danger) !important;
+    }
+
+    @include ef-chat-buttons;
+
+    .alert-danger {
+        .text-break > strong {
+            margin-inline-end: 0.25rem;
+        }
+        margin: 0 0 1rem;
+        padding: 0.75rem 1rem;
+        border: 1px solid var(--ef-danger-line);
+        background: var(--ef-danger-bg);
+        color: var(--mk-danger);
+        font-size: var(--ef-text-md);
+    }
+
+    .mk_messages,
+    .mk_sidebar_list,
+    .mk_artifacts_body,
+    .mk_slash_popover,
+    .mk_skills_panel,
+    .mk_compact_card_body,
+    pre,
+    pre code,
+    table {
+        scrollbar-width: thin;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+            transition-duration: 0ms;
+        }
+        // El giro es la única señal de actividad: se conserva, a saltos.
+        .fa-spin {
+            animation-duration: 2.4s;
+            animation-timing-function: steps(8, end);
+        }
+    }
+}

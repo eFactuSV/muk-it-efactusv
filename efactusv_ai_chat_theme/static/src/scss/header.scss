@@ -1,0 +1,223 @@
+// Cabecera: qué conversación es, en qué estado está, quién responde.
+
+#{$ef-chat} {
+    .mk_main_header {
+        min-height: 48px;
+        padding: 7px 0.75rem;
+        border-bottom: 1px solid var(--mk-border);
+        background: var(--mk-bg);
+    }
+    .mk_sidebar_toggle {
+        @include ef-chat-icon-button;
+        .mk_sidebar_icon {
+            opacity: 1;
+        }
+    }
+
+    // El estado se lee por icono y tono; en reposo queda neutro.
+    .mk_avatar {
+        width: 26px;
+        height: 26px;
+        font-size: 0.75rem;
+        background: var(--mk-bg-soft);
+        color: var(--mk-text-muted);
+        &.mk_state_new,
+        &.mk_state_done,
+        &.mk_state_stopped {
+            background: var(--mk-bg-soft);
+            color: var(--mk-text-muted);
+        }
+        &.mk_state_running {
+            background: var(--ef-live-bg);
+            color: var(--ef-live);
+        }
+        &.mk_state_waiting {
+            background: var(--ef-warn-bg);
+            color: var(--mk-warning);
+            box-shadow: inset 0 0 0 1px var(--ef-warn-line);
+        }
+        &.mk_state_error {
+            background: var(--ef-danger-bg);
+            color: var(--mk-danger);
+            box-shadow: inset 0 0 0 1px var(--ef-danger-line);
+        }
+    }
+
+    .mk_main_title {
+        min-width: 0;
+        font-size: var(--ef-text-lg);
+        font-weight: 600;
+        line-height: 1.35;
+    }
+
+    // Selector de agente: se comporta como un desplegable y lo parece.
+    .mk_agent_pill {
+        flex: 0 1 auto;
+        height: 28px;
+        max-width: 240px;
+        padding: 0 0.5rem;
+        border: 1px solid var(--mk-border);
+        background: var(--mk-bg);
+        color: var(--mk-text);
+        font-size: var(--ef-text-sm);
+        font-weight: 500;
+        &:hover,
+        &.show {
+            border-color: var(--ef-control);
+            background: var(--ef-hover);
+        }
+        &.disabled {
+            border-color: transparent;
+            background: transparent;
+            color: var(--mk-text-muted);
+            opacity: 1;
+        }
+        .fa-caret-down {
+            color: var(--mk-text-muted);
+        }
+    }
+    .mk_agent_pill_icon {
+        flex: 0 0 auto;
+        width: 18px;
+        height: 18px;
+        text-align: center;
+        line-height: 18px;
+    }
+
+    .mk_tokens {
+        // Los botones forman un grupo; el hueco lo da su propia área.
+        gap: 2px !important; // .gap-2 es !important en Bootstrap
+        .mk_search_toggle,
+        .mk_artifacts_toggle,
+        .mk_handover,
+        .mk_popout,
+        .mk_header_more {
+            @include ef-chat-icon-button;
+            &:hover {
+                color: var(--mk-text);
+            }
+            &.active {
+                background: var(--ef-select);
+                color: var(--mk-primary);
+            }
+        }
+        .mk_ctx_chip {
+            height: 28px;
+            max-width: 20rem;
+            margin-inline-start: 0.5rem;
+            padding: 0 0.5rem;
+            background: var(--ef-select);
+            color: var(--mk-primary);
+            font-size: var(--ef-text-xs);
+            &:hover {
+                background: var(--ef-select);
+            }
+            i {
+                margin-top: 0 !important; // .mt-1
+                font-size: var(--ef-text-xs);
+                opacity: 1;
+            }
+            .btn {
+                min-width: 24px;
+                min-height: 24px;
+                font-size: inherit;
+                line-height: 24px;
+            }
+            .mk_ctx_unpin {
+                margin-bottom: 0;
+            }
+        }
+    }
+
+    // Búsqueda en la conversación
+    .mk_search_bar {
+        min-height: 48px;
+        padding: 0.5rem 0.75rem;
+        border-bottom: 1px solid var(--mk-border);
+        background: var(--mk-bg-muted);
+    }
+    .mk_search_field {
+        height: 32px;
+        max-width: 26rem;
+        border: 1px solid var(--ef-control);
+        border-radius: var(--ef-radius);
+        background: var(--mk-bg);
+        &:focus-within {
+            border-color: var(--ef-focus);
+            box-shadow: 0 0 0 1px var(--ef-focus);
+        }
+    }
+    .mk_search_input {
+        height: 24px;
+        color: var(--mk-text);
+        font-size: var(--ef-text-sm);
+        &:focus-visible {
+            outline: 0; // el anillo lo dibuja .mk_search_field
+        }
+    }
+    .mk_search_counter {
+        color: var(--mk-text-muted);
+        font-size: var(--ef-text-xs);
+    }
+    .mk_search_prev,
+    .mk_search_next,
+    .mk_search_close {
+        @include ef-chat-icon-button;
+        &[disabled] {
+            opacity: 0.5;
+        }
+    }
+    mark.mk_search_hit {
+        border-radius: 2px;
+        background: var(--ef-mark);
+        color: var(--ef-mark-text);
+    }
+    mark.mk_search_hit_active {
+        background: var(--ef-mark-active);
+        color: var(--ef-mark-text);
+        box-shadow: 0 0 0 2px var(--ef-mark-active);
+    }
+    .mk_search_pulse {
+        border-radius: var(--ef-radius);
+    }
+
+    @include media-breakpoint-down(md) {
+        .mk_main_header {
+            min-height: 52px;
+            padding: 5px 0.5rem;
+            .mk_header_more {
+                width: var(--ef-hit);
+                height: var(--ef-hit);
+                font-size: 1.125rem;
+            }
+        }
+        .mk_header_agent,
+        .mk_avatar {
+            width: 32px;
+            height: 32px;
+        }
+        .mk_main_heading .mk_main_title {
+            font-size: var(--ef-text-lg);
+        }
+        .mk_agent_pill {
+            // Por debajo de 768 px muk_ai lo convierte en subtítulo: se alinea
+            // con el título y su zona táctil crece sin ocupar más.
+            position: relative;
+            height: 24px;
+            min-height: 24px;
+            margin-inline-start: -0.5rem;
+            border: 0;
+            background: transparent;
+            font-size: var(--ef-text-xs);
+            &::after {
+                content: '';
+                position: absolute;
+                inset: -0.625rem -0.25rem -0.375rem;
+            }
+            &:hover,
+            &.show {
+                background: transparent;
+            }
+        }
+    }
+}

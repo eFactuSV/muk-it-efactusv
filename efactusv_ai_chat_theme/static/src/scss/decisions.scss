@@ -1,0 +1,313 @@
+// Aprobaciones y preguntas: lo único que detiene al agente. Comparten la banda
+// ámbar para reconocerse de un vistazo como «esto le espera a usted».
+
+#{$ef-chat} {
+    .mk_ask_card,
+    .mk_bubble_assistant.mk_ask_simple {
+        width: 100%;
+        max-width: 42rem;
+        margin: 0 0 0.75rem;
+        padding: 0;
+        border: 1px solid var(--ef-warn-line) !important; // !important en origen (.mk_ask_simple)
+        border-radius: var(--ef-radius);
+        background: var(--mk-bg);
+        font-size: var(--ef-text-md);
+        line-height: 1.5;
+    }
+
+    .mk_ask_card {
+        overflow: hidden;
+        .mk_ask_head,
+        .mk_ask_toggle {
+            color: var(--mk-warning);
+        }
+        .mk_ask_head {
+            min-height: 40px;
+            padding: 0.25rem 0.5rem 0.25rem 0.875rem;
+            border-bottom: 1px solid var(--ef-warn-line);
+            background: var(--ef-warn-bg);
+            strong {
+                font-weight: 600;
+            }
+            .small {
+                font-weight: 400;
+            }
+        }
+        .mk_ask_toggle {
+            @include ef-chat-icon-button;
+            width: 28px;
+            height: 28px;
+            color: var(--mk-warning);
+            &:hover {
+                background: var(--mk-bg);
+                color: var(--mk-warning);
+            }
+        }
+        .mk_ask_body {
+            margin: 0;
+            padding: 0.75rem 0.875rem;
+            code {
+                padding: 0;
+                background: none;
+                color: var(--mk-text-muted);
+                font-size: var(--ef-text-xs);
+            }
+        }
+        pre.mk_ask_args {
+            max-height: 14rem;
+            margin: 0 !important; // .mb-2
+            padding: 0.625rem 0.75rem;
+            border-color: var(--mk-border);
+            border-radius: var(--ef-radius);
+            background: var(--ef-code-bg);
+            color: var(--ef-code-text);
+            font-size: var(--ef-text-xs);
+            line-height: 1.6;
+        }
+        .mk_ask_actions {
+            margin: 0;
+            padding: 0.625rem 0.875rem;
+            border-top: 1px solid var(--mk-border);
+            background: var(--mk-bg-muted);
+            .btn {
+                min-height: 32px;
+                padding: 0.25rem 0.75rem;
+                font-size: var(--ef-text-sm);
+            }
+        }
+        .mk_ask_owner {
+            margin: 0;
+            padding: 0 0.875rem 0.75rem;
+        }
+
+        // Ya resuelta: una línea del registro, como las herramientas.
+        &.mk_ask_done {
+            max-width: 100%;
+            margin-bottom: 0.75rem;
+            padding: 0;
+            border-color: var(--mk-border) !important;
+            background: var(--mk-bg);
+            .mk_ask_resolved {
+                min-height: 36px;
+                padding: 0.375rem 0.75rem !important; // .p-0
+                border-radius: var(--ef-radius);
+                font-size: var(--ef-text-sm);
+                &:hover {
+                    background: var(--mk-bg-muted);
+                    text-decoration: none;
+                }
+                &:focus-visible {
+                    outline-offset: -2px;
+                }
+            }
+            .mk_ask_body {
+                border-top: 1px solid var(--mk-border);
+            }
+        }
+    }
+
+    .mk_ask_preview {
+        font-size: var(--ef-text-md);
+        .mk_ask_title {
+            margin-bottom: 0.25rem !important; // .mb-2
+            font-weight: 600;
+        }
+        .mk_ask_targets {
+            margin-bottom: 0.625rem !important;
+        }
+        .mk_ask_lang {
+            background: var(--mk-bg-soft);
+            color: var(--mk-text-muted);
+            font-size: var(--ef-text-xs);
+        }
+        ul.mk_ask_targets_list {
+            font-size: var(--ef-text-md);
+            li {
+                margin-bottom: 0.25rem;
+            }
+            code {
+                font-size: var(--ef-text-xs);
+            }
+        }
+        // Comparación: lo que hay se atenúa, lo que quedará se lee primero.
+        table.mk_ask_changes {
+            margin: 0;
+            border: 1px solid var(--mk-border);
+            border-collapse: separate;
+            border-spacing: 0;
+            border-radius: var(--ef-radius);
+            font-variant-numeric: tabular-nums;
+            overflow-wrap: anywhere;
+            th,
+            td {
+                padding: 0.5rem 0.75rem;
+                border-top: 1px solid var(--mk-border);
+            }
+            th {
+                border-top: 0;
+                background: var(--mk-bg-muted);
+                color: var(--mk-text-muted);
+                font-size: var(--ef-text-xs);
+                letter-spacing: 0;
+                text-transform: none;
+                &:first-child {
+                    width: 34%;
+                    border-start-start-radius: 5px;
+                }
+                &:last-child {
+                    border-start-end-radius: 5px;
+                }
+            }
+            td strong {
+                font-weight: 500;
+            }
+            td:nth-child(2):not(:last-child) {
+                color: var(--mk-text-muted);
+            }
+            td:last-child {
+                font-weight: 600;
+            }
+            td code {
+                padding: 0;
+                background: none;
+                font-size: var(--ef-text-xs);
+            }
+        }
+    }
+
+    // Pregunta: lista de opciones, no una nube de botones.
+    .mk_bubble_assistant.mk_ask_simple {
+        margin-bottom: 2.5rem;
+        padding: 0 0.875rem 0.875rem;
+        white-space: normal;
+        > strong {
+            display: flex !important; // .d-block
+            align-items: center;
+            min-height: 40px;
+            margin: 0 -0.875rem 0.75rem !important; // .mb-1
+            padding: 0 0.875rem;
+            border-bottom: 1px solid var(--ef-warn-line);
+            border-radius: 5px 5px 0 0;
+            background: var(--ef-warn-bg);
+            color: var(--mk-warning);
+            font-weight: 600;
+            i {
+                margin-inline-end: 0.5rem !important; // .me-1
+            }
+        }
+    }
+    .mk_ask_options {
+        gap: 0.375rem !important; // .gap-2
+        margin-top: 0.75rem !important; // .mt-2
+        .mk_ask_option {
+            --btn-font-weight: 400;
+            display: flex;
+            flex: 1 1 100%;
+            align-items: center;
+            gap: 0.5rem;
+            min-height: 36px;
+            padding: 0.375rem 0.75rem;
+            color: var(--mk-text);
+            font-size: var(--ef-text-md);
+            &.active {
+                border-color: var(--mk-primary);
+                background: var(--ef-select);
+                color: var(--mk-primary);
+                font-weight: 500;
+            }
+            &:disabled {
+                color: var(--mk-text-muted);
+            }
+            // Caja de 16 px dibujada en un área de 24.
+            .form-check-input {
+                width: 24px;
+                height: 24px;
+                margin: 0 -4px !important; // .me-1
+                border: 4px solid transparent;
+                border-radius: 7px;
+                background-clip: padding-box;
+                background-origin: padding-box;
+                box-shadow: inset 0 0 0 1px var(--ef-control);
+                &:checked {
+                    background-color: var(--mk-primary-fill);
+                    box-shadow: none;
+                }
+            }
+        }
+        .mk_ask_send {
+            min-height: 32px;
+            margin-top: 0.375rem;
+            padding-inline: 1.25rem;
+        }
+    }
+
+    // En columnas estrechas cada cambio se lee en vertical: campo, antes → después.
+    @container ef-main (max-width: 480px) {
+        .mk_ask_preview table.mk_ask_changes {
+            display: block;
+            tbody,
+            tr {
+                display: block;
+            }
+            thead {
+                position: absolute;
+                width: 1px;
+                height: 1px;
+                overflow: hidden;
+                clip-path: inset(50%);
+            }
+            tr {
+                padding: 0.5rem 0.75rem;
+                + tr {
+                    border-top: 1px solid var(--mk-border);
+                }
+            }
+            td {
+                display: inline;
+                padding: 0;
+                border: 0;
+                &:first-child {
+                    display: block;
+                    margin-bottom: 0.125rem;
+                    br {
+                        display: none;
+                    }
+                    code {
+                        margin-inline-start: 0.25rem;
+                    }
+                }
+                &:nth-child(3)::before {
+                    content: '\2192';
+                    margin-inline: 0.375rem;
+                    color: var(--mk-text-muted);
+                    font-weight: 400;
+                }
+            }
+        }
+        .mk_ask_card .mk_ask_actions .btn,
+        .mk_run_ask .mk_ask_actions .btn {
+            flex: 1 1 auto;
+        }
+    }
+    @include ef-chat-touch {
+        .mk_ask_card {
+            .mk_ask_actions .btn {
+                min-height: 44px;
+            }
+            .mk_ask_toggle {
+                width: 40px;
+                height: 40px;
+            }
+            &.mk_ask_done .mk_ask_resolved {
+                min-height: 44px;
+            }
+        }
+        .mk_bubble_assistant.mk_ask_simple {
+            margin-bottom: 2.75rem;
+        }
+        .mk_ask_options .mk_ask_option,
+        .mk_ask_options .mk_ask_send {
+            min-height: 44px;
+        }
+    }
+}

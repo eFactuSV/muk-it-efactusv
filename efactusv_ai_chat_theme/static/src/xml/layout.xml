@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Cambios de estructura: dos nodos cambian de sitio, sin perder ningún
+    atributo, y un menú recibe una clase propia para poder darle estilo.
+-->
+<templates xml:space="preserve">
+
+    <!-- El menú «Más» se abre fuera del chat y no tenía clase que lo distinga. -->
+    <t t-inherit="muk_ai.ChatMainHeader" t-inherit-mode="extension">
+        <xpath expr="//button[hasclass('mk_header_more')]/.." position="attributes">
+            <attribute name="menuClass">'ef_header_menu'</attribute>
+        </xpath>
+    </t>
+
+    <!-- Píldoras y medidor pasan a la barra del compositor, antes de «enviar». -->
+    <t t-inherit="muk_ai.ChatComposer" t-inherit-mode="extension">
+        <xpath expr="//div[hasclass('mk_composer_right')]" position="before">
+            <xpath expr="//div[hasclass('mk_composer_meta')]" position="move"/>
+        </xpath>
+    </t>
+
+    <!-- Las acciones de la ventana salen del botón de la cabecera: un control
+         dentro de otro no es alcanzable con teclado ni lector de pantalla. -->
+    <t t-inherit="muk_ai.ChatWindow" t-inherit-mode="extension">
+        <xpath expr="//button[hasclass('mk_window_header')]" position="after">
+            <xpath expr="//span[hasclass('mk_window_actions')]" position="move"/>
+        </xpath>
+    </t>
+
+</templates>

@@ -1,0 +1,230 @@
+// eFactuSV · Espacio de trabajo — tokens del chat de IA
+//
+// Única fuente de color del tema. Los mapas se emiten como variables CSS solo en
+// .mk_chat, .mk_window y .mk_systray_menu; el resto de Odoo no cambia.
+// tests/test_theme.py lee estos mapas y comprueba los contrastes WCAG 2.2 AA.
+//
+// Semántica de los acentos:
+//   azul  = selección, enlace y acción que compromete (el relleno se reserva a esta)
+//   cian  = actividad en curso
+//   ámbar = la conversación espera una decisión de la persona
+//   rojo  = error o acción destructiva
+
+$ef-chat-light: (
+    'scheme': light,
+    'bg': #ffffff,
+    'bg-muted': #f5f8fb,
+    'bg-soft': #ebf1f6,
+    'bg-raised': #ffffff,
+    'hover': #e9eff5,
+    'select': #dfebfb,
+    'user': #e9f1fc,
+    'user-line': #c7dbf5,
+    'border': #d4dfe9,
+    'border-strong': #b9c7d5,
+    'control': #7d90a4,
+    'text': #15283e,
+    'text-muted': #4f6074,
+    'primary': #075ab9,
+    'fill': #1e6fd9,
+    'fill-hover': #175fc0,
+    'fill-press': #004aad,
+    'focus': #1e6fd9,
+    'live': #07647d,
+    'live-mark': #37a8c6,
+    'live-bg': #e3f3f8,
+    'ok': #17693f,
+    'ok-bg': #e7f4ed,
+    'warn': #855000,
+    'warn-mark': #c47d00,
+    'warn-bg': #fff7e6,
+    'warn-line': #e6c384,
+    'danger': #b32a1e,
+    'danger-bg': #fdf0ee,
+    'danger-line': #efc3bd,
+    'danger-fill': #b32a1e,
+    'mark': #ffe08a,
+    'mark-active': #ffb84d,
+    'mark-text': #15283e,
+    'code-bg': #f5f8fb,
+    'code-text': #1d3149,
+    'code-comment': #5a6b7d,
+    'code-key': #0550ae,
+    'code-string': #0b5a45,
+    'code-keyword': #b32a1e,
+    'code-title': #6f42c1,
+    'code-variable': #8a3c00,
+    'shadow': #{'0 1px 2px rgba(21, 40, 62, 0.08), 0 8px 24px rgba(21, 40, 62, 0.14)'},
+    'scrim': rgba(21, 40, 62, 0.36),
+);
+
+$ef-chat-dark: (
+    'scheme': dark,
+    'bg': #14171c,
+    'bg-muted': #0d0f12,
+    'bg-soft': #1d222a,
+    'bg-raised': #1a1e25,
+    'hover': #1c2129,
+    'select': #182c49,
+    'user': #1a273a,
+    'user-line': #2b4263,
+    'border': #272d37,
+    'border-strong': #3b4452,
+    'control': #6e7a8a,
+    'text': #e6ebf1,
+    'text-muted': #a5b0bd,
+    'primary': #74b5ff,
+    'fill': #1e6fd9,
+    'fill-hover': #1b65c6,
+    'fill-press': #1758b0,
+    'focus': #74b5ff,
+    'live': #56cdea,
+    'live-mark': #4dd7fc,
+    'live-bg': #102a33,
+    'ok': #63cc93,
+    'ok-bg': #14281f,
+    'warn': #f0b75e,
+    'warn-mark': #f0b75e,
+    'warn-bg': #2a2213,
+    'warn-line': #5c4718,
+    'danger': #ff8a7d,
+    'danger-bg': #2d1a19,
+    'danger-line': #63302c,
+    'danger-fill': #c23a2c,
+    'mark': #ffe08a,
+    'mark-active': #ffb84d,
+    'mark-text': #15283e,
+    'code-bg': #0d0f12,
+    'code-text': #d5dde6,
+    'code-comment': #8b97a5,
+    'code-key': #7ee787,
+    'code-string': #a5d6ff,
+    'code-keyword': #ff8a80,
+    'code-title': #d2a8ff,
+    'code-variable': #ffa657,
+    'shadow': #{'0 1px 2px rgba(0, 0, 0, 0.4), 0 10px 28px rgba(0, 0, 0, 0.5)'},
+    'scrim': rgba(0, 0, 0, 0.58),
+);
+
+// muk_ai_skills y chat.dark.scss se cargan después de este tema. Repetir la clase
+// raíz sube la especificidad un escalón y evita recurrir a !important.
+$ef-chat: '.mk_chat.mk_chat';
+
+@function ef-chat-rgb($color) {
+    @return #{red($color)}, #{green($color)}, #{blue($color)};
+}
+
+@mixin ef-chat-tokens($t) {
+    color-scheme: map-get($t, 'scheme');
+
+    // Variables que ya usa muk_ai
+    --mk-primary: #{map-get($t, 'primary')};
+    --mk-primary-rgb: #{ef-chat-rgb(map-get($t, 'primary'))};
+    --mk-primary-fill: #{map-get($t, 'fill')};
+    --mk-bg: #{map-get($t, 'bg')};
+    --mk-bg-muted: #{map-get($t, 'bg-muted')};
+    --mk-bg-soft: #{map-get($t, 'bg-soft')};
+    --mk-border: #{map-get($t, 'border')};
+    --mk-border-strong: #{map-get($t, 'border-strong')};
+    --mk-text: #{map-get($t, 'text')};
+    --mk-text-muted: #{map-get($t, 'text-muted')};
+    --mk-danger: #{map-get($t, 'danger')};
+    --mk-warning: #{map-get($t, 'warn')};
+    --mk-success: #{map-get($t, 'ok')};
+
+    // Papeles que muk_ai no distingue
+    @each $role
+        in 'bg-raised', 'hover', 'select', 'user', 'user-line', 'control', 'fill-hover',
+        'fill-press', 'focus', 'live', 'live-mark', 'live-bg', 'ok-bg', 'warn-mark',
+        'warn-bg', 'warn-line', 'danger-bg', 'danger-line', 'danger-fill', 'mark',
+        'mark-active', 'mark-text', 'code-bg', 'code-text', 'code-comment', 'code-key',
+        'code-string', 'code-keyword', 'code-title', 'code-variable', 'shadow', 'scrim'
+    {
+        --ef-#{$role}: #{map-get($t, $role)};
+    }
+
+    // Variables de Bootstrap que leen los módulos que se insertan en el chat
+    --body-bg: #{map-get($t, 'bg')};
+    --body-color: #{map-get($t, 'text')};
+    --heading-color: #{map-get($t, 'text')};
+    --secondary-color: #{map-get($t, 'text-muted')};
+    --secondary-bg: #{map-get($t, 'bg-soft')};
+    --tertiary-bg: #{map-get($t, 'bg-muted')};
+    --border-color: #{map-get($t, 'border')};
+    --primary: #{map-get($t, 'primary')};
+    --success: #{map-get($t, 'ok')};
+    --link-color: #{map-get($t, 'primary')};
+    --link-color-rgb: #{ef-chat-rgb(map-get($t, 'primary'))};
+    --link-hover-color: #{map-get($t, 'primary')};
+    --link-hover-color-rgb: #{ef-chat-rgb(map-get($t, 'primary'))};
+    --warning-rgb: #{ef-chat-rgb(map-get($t, 'warn-mark'))};
+    --warning-text-emphasis: #{map-get($t, 'warn')};
+    --danger-text-emphasis: #{map-get($t, 'danger')};
+    --danger-bg-subtle: #{map-get($t, 'danger-bg')};
+    --danger-border-subtle: #{map-get($t, 'danger-line')};
+}
+
+// Puntero grueso o el diseño de cajón que muk_ai activa por debajo de 768 px.
+@mixin ef-chat-touch {
+    @media (pointer: coarse), (max-width: 767.98px) {
+        @content;
+    }
+}
+
+// Escala común a claro y oscuro: retícula de 4 px, letra nunca menor de 12 px.
+@mixin ef-chat-scale {
+    --ef-text-xs: 0.75rem;
+    --ef-text-sm: 0.8125rem;
+    --ef-text-md: 0.875rem;
+    --ef-text-lg: 0.9375rem;
+    --ef-prose: 0.9375rem;
+    --ef-leading: 1.6;
+
+    --ef-radius-sm: 4px;
+    --ef-radius: 6px;
+    --ef-radius-lg: 10px;
+
+    --ef-hit: 32px; // botón de icono
+    --ef-hit-sm: 28px; // botón secundario dentro de una fila
+    --ef-line: 32px; // fila de lista
+
+    --ef-ease: cubic-bezier(0.2, 0, 0, 1);
+    --ef-fast: 120ms;
+    --ef-slow: 180ms;
+
+    // Las utilidades de Bootstrap (.shadow-sm, .rounded-pill…) son !important,
+    // pero leen estas variables: basta con cambiarlas aquí.
+    --box-shadow-sm: none;
+    --border-radius: 6px;
+    --border-radius-sm: 6px;
+    --border-radius-lg: 6px;
+    --border-radius-pill: 6px;
+
+    @include ef-chat-touch {
+        --ef-hit: 40px;
+        --ef-hit-sm: 40px;
+        --ef-line: 44px;
+    }
+    @media (prefers-reduced-motion: reduce) {
+        --ef-fast: 0ms;
+        --ef-slow: 0ms;
+    }
+}
+
+.mk_chat,
+.mk_window,
+.mk_systray_menu {
+    @include ef-chat-tokens($ef-chat-light);
+    @include ef-chat-scale;
+}
+
+// La ventana flotante es una vista compacta del mismo chat.
+.mk_window {
+    --ef-prose: 0.875rem;
+    --ef-leading: 1.55;
+    --ef-hit: 28px;
+
+    @include ef-chat-touch {
+        --ef-hit: 40px;
+    }
+}

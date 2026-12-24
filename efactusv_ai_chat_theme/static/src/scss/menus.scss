@@ -1,0 +1,150 @@
+// Menús que el chat abre en la capa de superposición de Odoo. Viven fuera de
+// .mk_chat, así que reciben valores ya resueltos y no redefinen variables.
+
+@mixin ef-chat-menus($t) {
+    .mk_agent_menu,
+    .mk_pill_menu,
+    .mk_tools_menu,
+    .ef_header_menu {
+        padding: 0.25rem;
+        border: 1px solid map-get($t, 'border-strong');
+        border-radius: 10px;
+        background-color: map-get($t, 'bg-raised');
+        box-shadow: map-get($t, 'shadow');
+        color: map-get($t, 'text');
+        .text-muted {
+            color: map-get($t, 'text-muted') !important; // utilidad de Bootstrap
+        }
+        .dropdown-item {
+            padding: 0.375rem 0.625rem;
+            border-radius: 4px;
+            color: map-get($t, 'text');
+            &:hover,
+            &.focus {
+                background-color: map-get($t, 'hover');
+                color: map-get($t, 'text');
+            }
+        }
+    }
+    .mk_agent_menu {
+        width: 360px;
+        .dropdown-item {
+            gap: 0.625rem;
+            &.active,
+            &.active:hover,
+            &.active.focus {
+                background-color: map-get($t, 'select');
+            }
+        }
+        // La marca de «activo» de Odoo pasa del margen al final de la fila.
+        &.mk_agent_menu > .dropdown-item.active::before {
+            position: static;
+            order: 1;
+            align-self: center;
+            margin-inline-start: auto;
+            transform: none;
+            color: map-get($t, 'primary');
+            font-size: 0.75rem;
+        }
+        .mk_agent_option_text {
+            font-size: 0.75rem;
+            line-height: 1.4;
+        }
+        .fst-italic {
+            font-style: normal !important; // utilidad de Bootstrap
+        }
+    }
+    .mk_pill_menu {
+        min-width: 16rem;
+        max-width: 22rem;
+        .mk_pill_option {
+            padding: 0.375rem 0.5rem;
+            white-space: normal;
+        }
+        .mk_pill_check {
+            margin-top: 0.25rem;
+            color: map-get($t, 'primary');
+            font-size: 0.75rem;
+        }
+        .mk_pill_option_label {
+            font-size: 0.8125rem;
+        }
+        .mk_pill_option_hint {
+            color: map-get($t, 'text-muted');
+            font-size: 0.75rem;
+        }
+    }
+    // Menú «Más» de la cabecera en pantallas pequeñas.
+    .ef_header_menu {
+        min-width: 12rem;
+        .dropdown-item {
+            display: flex;
+            align-items: center;
+            min-height: 44px;
+        }
+    }
+    .mk_tools_menu {
+        .mk_tools_section + .mk_tools_section {
+            border-top-color: map-get($t, 'border');
+        }
+        .mk_tools_title {
+            padding: 0.25rem 0.625rem;
+            font-size: 0.75rem;
+            letter-spacing: 0;
+            text-transform: none !important; // .text-uppercase
+        }
+        .mk_tools_source {
+            min-height: 36px;
+            padding: 0.25rem 0.625rem;
+            font-size: 0.8125rem;
+        }
+        .mk_tools_icon {
+            min-width: 24px;
+            min-height: 24px;
+            line-height: 24px;
+        }
+        .mk_tools_hint,
+        .mk_tools_items {
+            font-size: 0.75rem;
+        }
+        // Permiso de cada herramienta: mismo código de color que en el chat.
+        @each $tone, $key in (success: 'ok', warning: 'warn', danger: 'danger') {
+            .badge.text-bg-#{$tone} {
+                background-color: map-get($t, '#{$key}-bg') !important; // .text-bg-*
+                color: map-get($t, $key) !important;
+            }
+        }
+        .badge.text-bg-secondary {
+            background-color: map-get($t, 'hover') !important; // .text-bg-*
+            color: map-get($t, 'text-muted') !important;
+        }
+        .form-check-input {
+            border-color: map-get($t, 'control');
+            &:checked {
+                border-color: map-get($t, 'fill');
+                background-color: map-get($t, 'fill');
+            }
+        }
+    }
+    .mk_share_dialog {
+        .mk_share_label,
+        .mk_share_note {
+            color: map-get($t, 'text-muted');
+            font-size: 0.8125rem;
+        }
+        .mk_share_note {
+            border-top-color: map-get($t, 'border');
+        }
+        .mk_share_field {
+            // El original usa --bs-border-color, que Odoo no define: sin borde.
+            border: 1px solid map-get($t, 'control');
+            border-radius: 6px;
+            &:focus-within {
+                border-color: map-get($t, 'focus');
+                box-shadow: 0 0 0 1px map-get($t, 'focus');
+            }
+        }
+    }
+}
+
+@include ef-chat-menus($ef-chat-light);
