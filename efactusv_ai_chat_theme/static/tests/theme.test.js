@@ -48,9 +48,12 @@ test('the window actions sit beside the header, not inside it', async () => {
     expect('.mk_window_header').toHaveAttribute('aria-expanded', 'true');
 });
 
-test('a key press runs a window action exactly once', async () => {
+test('Enter and Space run a window action exactly once, other keys do nothing', async () => {
     await mountWindow();
     queryFirst('.mk_window_btn:eq(1)').focus();
+    await press('ArrowRight');
+    await animationFrame();
+    expect.verifySteps([]);
     await press('Enter');
     await animationFrame();
     expect.verifySteps(['toggle']);
