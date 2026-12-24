@@ -480,6 +480,12 @@
             height: 40px;
             min-width: 40px;
         }
+        // Los controles táctiles ocupan hasta tres filas: lo escrito cede ese sitio.
+        @container ef-main (max-width: 400px) {
+            .mk_composer {
+                --ef-written: #{'max(36px, calc(100dvh - 21rem))'};
+            }
+        }
     }
     @include ef-chat-short {
         .mk_composer_wrap {
@@ -490,6 +496,9 @@
             overflow-y: auto;
         }
         @container ef-main (max-width: 400px) {
+            .mk_composer {
+                --ef-written: #{'max(36px, calc(100dvh - 17.5rem))'};
+            }
             .mk_usage .mk_usage_pop {
                 max-height: calc(100dvh - 9.75rem);
             }
