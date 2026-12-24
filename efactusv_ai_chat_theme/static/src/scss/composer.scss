@@ -41,12 +41,26 @@
         }
     }
 
+    // Dos grupos: lo que se añade al mensaje y, junto a Enviar, su contexto. Si
+    // la columna no da para ambos, el segundo baja de fila; ningún grupo se encoge
+    // por debajo de sus botones, que acabarían encima de Enviar.
+    .mk_composer_row,
+    .mk_composer_left,
+    .mk_composer_meta,
+    .mk_composer_meta_actions {
+        flex-wrap: wrap;
+    }
     .mk_composer_row {
         gap: 0.25rem !important; // .gap-2
         min-height: var(--ef-hit);
     }
     .mk_composer_left {
         gap: 0 !important; // .gap-2
+    }
+    .mk_composer_right {
+        flex: 1 1 auto;
+        justify-content: flex-end;
+        gap: 0.25rem !important; // .gap-2
     }
     .mk_composer .mk_attach,
     .mk_skill_btn {
@@ -101,22 +115,23 @@
 
     .mk_composer_meta {
         flex: 1 1 auto;
-        min-width: 0;
+        justify-content: flex-end;
         min-height: 0;
         margin-top: 0 !important; // .mt-1
         padding-inline-start: 0 !important; // .ps-1
         gap: 0.125rem !important; // .gap-2
     }
     .mk_composer_meta_actions {
+        justify-content: flex-end;
         gap: 0.125rem !important; // .gap-2
-        min-width: 0;
     }
     // El marcador de posición ya explica las teclas; la pista lo releva cuando
-    // desaparece, es decir, al empezar a escribir.
+    // desaparece, es decir, al empezar a escribir. Usa el sitio que sobra: sin
+    // ancho propio no obliga a los controles a cambiar de fila.
     .mk_composer_hint {
-        flex: 0 1 auto;
+        flex: 1 1 0;
+        width: 0;
         gap: 0.75rem;
-        min-width: 0;
         margin-inline-start: 0.5rem;
         overflow: hidden;
         color: var(--mk-text-muted);
@@ -353,6 +368,12 @@
             display: none;
         }
     }
+    // En columnas estrechas, el margen del móvil.
+    @container ef-main (max-width: 400px) {
+        .mk_composer_wrap {
+            padding-inline: 0.5rem;
+        }
+    }
 
     @include media-breakpoint-down(md) {
         .mk_composer_wrap {
@@ -374,11 +395,6 @@
         .mk_usage .mk_usage_meter {
             height: 40px;
             min-width: 40px;
-        }
-    }
-    @media (max-width: 359.98px) {
-        .mk_composer_row {
-            flex-wrap: wrap;
         }
     }
 }

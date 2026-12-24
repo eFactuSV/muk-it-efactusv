@@ -382,6 +382,7 @@ $ef-chat-column: 53rem; // 800 px de contenido + 24 px de margen por lado
 
     // Quién puede leer la conversación
     .mk_chat_share {
+        flex-shrink: 0; // en columnas estrechas ocupa varias líneas
         max-width: $ef-chat-column;
         min-height: 28px;
         padding: 0 1.5rem;
