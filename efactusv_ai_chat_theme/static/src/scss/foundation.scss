@@ -156,15 +156,15 @@
     @include ef-chat-buttons;
 
     .alert-danger {
-        .text-break > strong {
-            margin-inline-end: 0.25rem;
-        }
         margin: 0 0 1rem;
         padding: 0.75rem 1rem;
         border: 1px solid var(--ef-danger-line);
         background: var(--ef-danger-bg);
         color: var(--mk-danger);
         font-size: var(--ef-text-md);
+        .text-break > strong {
+            margin-inline-end: 0.25rem;
+        }
     }
 
     .mk_messages,

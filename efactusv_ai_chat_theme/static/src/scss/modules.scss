@@ -100,9 +100,6 @@ $ef-chat-agents: (
         .mk_ask_actions {
             margin-top: 0.75rem;
         }
-        .mk_ask_options {
-            margin-top: 0 !important; // .mb-2 ya separa
-        }
     }
 
     // La ventana mide 560 px: la tarjeta acoplada cede altura, no la cabecera.

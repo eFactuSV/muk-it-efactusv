@@ -118,7 +118,7 @@ $ef-chat-column: 53rem; // 800 px de contenido + 24 px de margen por lado
         font-style: normal;
         opacity: 1;
         i.fa-clock-o {
-            margin: 0 !important; // .me-2 se suma al gap
+            margin-inline-end: 0 !important; // .me-2 se suma al gap
             color: var(--mk-text-muted);
             opacity: 1;
         }

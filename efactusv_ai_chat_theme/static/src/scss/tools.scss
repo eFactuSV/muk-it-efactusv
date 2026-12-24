@@ -76,7 +76,7 @@
         }
         .mk_tool_band {
             flex: 1 1 0;
-            margin: 0 !important; // .ms-2 se suma al gap
+            margin-inline-start: 0 !important; // .ms-2 se suma al gap
             color: var(--mk-text-muted);
             font-size: var(--ef-text-xs);
         }
