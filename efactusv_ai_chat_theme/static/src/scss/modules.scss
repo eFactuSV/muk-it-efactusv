@@ -131,6 +131,18 @@ $ef-chat-agents: (
             padding-inline: 0.75rem;
         }
     }
+    // En una ventana baja, lo acoplado se queda en una sexta parte de su alto y se
+    // desplaza: encima tiene que seguir viéndose la conversación.
+    @include ef-chat-short {
+        .mk_run_card_docked {
+            max-height: #{'max(42px, 16dvh)'};
+        }
+        @container ef-main (max-width: 560px) {
+            .mk_wait_bar {
+                max-height: #{'max(42px, 16dvh)'};
+            }
+        }
+    }
     @include ef-chat-touch {
         .mk_run_card_foot .btn,
         .mk_run_row_actions .btn,

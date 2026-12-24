@@ -86,9 +86,9 @@ en ella con un borrador a medias, y las listas y paneles que se abren hacia arri
 quedan en el hueco que hay sobre el compositor. Todo se mide con `100dvh`, que descuenta
 las barras del navegador del móvil.
 
-Con 480 px de alto o menos (`ef-chat-short`) también se ajustan las cabeceras a 40 px y
-las píldoras de la ventana flotante se quedan en el icono, sin perder su nombre para los
-lectores de pantalla. Con más altura no cambia nada.
+Con 480 px de alto o menos (`ef-chat-short`) las cabeceras miden 40 px, lo acoplado no
+pasa de una sexta parte de la ventana y las píldoras de la flotante se quedan en el
+icono, sin perder su nombre para los lectores de pantalla. Con más altura no cambia nada.
 
 ## Al actualizar `muk_ai`
 
