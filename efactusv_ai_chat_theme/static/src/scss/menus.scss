@@ -57,6 +57,10 @@
     .mk_pill_menu {
         min-width: 16rem;
         max-width: 22rem;
+        // En una ventana baja, lo que queda bajo la subcabecera de la flotante.
+        @include ef-chat-short {
+            max-height: calc(100dvh - 11rem);
+        }
         .mk_pill_option {
             padding: 0.375rem 0.5rem;
             white-space: normal;
