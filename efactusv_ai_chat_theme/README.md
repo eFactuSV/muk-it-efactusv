@@ -34,7 +34,7 @@ conversación se lee como un expediente:
 | `scss/menus.scss` | Menús y diálogos que Odoo dibuja fuera de `.mk_chat` |
 | `scss/modules.scss` | Piezas de habilidades, tareas programadas y subagentes |
 | `scss/theme.dark.scss` | Vuelve a emitir los tokens con los colores oscuros |
-| `xml/layout.xml` | Dos nodos que cambian de sitio y una clase nueva |
+| `xml/layout.xml` | Cuatro nodos que cambian de sitio y una clase nueva |
 | `xml/accessibility.xml` | Atributos ARIA y teclado |
 
 ## Cambiar un color
@@ -61,7 +61,34 @@ Bootstrap (`.gap-2`, `.mt-1`). El comentario de cada línea dice cuál.
 El lateral se puede ensanchar hasta 520 px y el panel de artefactos ocupa otra parte, así
 que la conversación puede quedarse en unos 190 px aunque la ventana sea ancha. Por eso el
 compositor y las tarjetas se adaptan al ancho de su columna, con el contenedor `ef-main`,
-y no al de la ventana. Ningún control se oculta: los que no caben bajan de fila.
+y no al de la ventana. Ningún control se oculta: los que no caben bajan de fila y, por
+debajo de 300 px, la fecha de cada mensaje ocupa su propia línea.
+
+## Poca altura
+
+Un móvil en horizontal o el zoom del 200 % dejan la ventana en 300 o 450 px de alto. La
+altura se cede siempre en este orden:
+
+1. la conversación;
+2. lo que otros módulos acoplan sobre el compositor;
+3. los adjuntos;
+4. el texto escrito.
+
+Cada parte se desplaza por dentro y la barra de acciones no encoge nunca: Enviar, encolar
+y detener quedan a la vista. Para eso `layout.xml` saca la barra de `.mk_composer_layout`
+y mete ahí los adjuntos, junto al texto. Las reglas están al principio de `composer.scss`.
+
+El JavaScript de `muk_ai` escribe en línea la altura del cuadro de texto según su
+contenido. El tema no la cambia: `flex` y `max-height` solo la reducen cuando falta sitio.
+
+Además, `--ef-written` limita lo escrito para que se pueda leer la conversación y decidir
+en ella con un borrador a medias, y las listas y paneles que se abren hacia arriba se
+quedan en el hueco que hay sobre el compositor. Todo se mide con `100dvh`, que descuenta
+las barras del navegador del móvil.
+
+Con 480 px de alto o menos (`ef-chat-short`) también se ajustan las cabeceras a 40 px y
+las píldoras de la ventana flotante se quedan en el icono, sin perder su nombre para los
+lectores de pantalla. Con más altura no cambia nada.
 
 ## Al actualizar `muk_ai`
 
@@ -77,7 +104,7 @@ se pierde ningún atributo ni ninguna clase.
 | `muk_ai.ChatSidebar` | `.mk_space_auto_label` |
 | `muk_ai.ChatSidebarItem` | `.mk_sidebar_name`, `.mk_sidebar_label` |
 | `muk_ai.ChatSidebarSpace` | `.mk_space_name` |
-| `muk_ai.ChatComposer` | `.mk_composer_meta` (se mueve dentro de `.mk_composer_right`, antes de `.mk_send`), `.mk_slash_popover`, las opciones de `pickAgent` y `pickSlashCommand`, el cuadro de texto |
+| `muk_ai.ChatComposer` | `.mk_composer_meta` (se mueve dentro de `.mk_composer_right`, antes de `.mk_send`), `.mk_composer_row` (después de `.mk_composer_layout`), `.mk_attachments` (dentro de `.mk_composer_layout`, antes del texto), `.mk_slash_popover`, las opciones de `pickAgent` y `pickSlashCommand`, el cuadro de texto |
 | `muk_ai.ChatWindow` | `.mk_window_actions` (se mueve después de `.mk_window_header`), `.mk_window_header`, los `.mk_window_btn` de `onFullscreen`, `onToggleMinimized` y `onClose`, `.mk_messages` |
 | `muk_ai.AskCard` | `.mk_ask_option` y su casilla |
 | `muk_ai.ToolCard`, `muk_ai.ToolGroup` | `.mk_tool_head`, `.mk_tool_group_head` |
@@ -100,7 +127,7 @@ repite el clic del propio elemento, así que la lógica sigue siendo la de `muk_
 
 ## Requisitos
 
-- Navegador con `:has()` y consultas de contenedor: Chrome o Edge 105, Safari 16,
+- Navegador con `:has()`, consultas de contenedor y `dvh`: Chrome o Edge 108, Safari 16,
   Firefox 121, o posteriores.
 - El modo oscuro se carga con `web.assets_web_dark`. El selector para activarlo es de
   Odoo Enterprise.
@@ -113,10 +140,14 @@ odoo-bin -d <base> -i efactusv_ai_chat_theme --test-enable \
 ```
 
 `tests/test_theme.py` comprueba contraste, compilación, plantillas y alcance: que ningún
-selector del CSS compilado salga del chat.
+selector del CSS compilado salga del chat, tampoco hacia un elemento hermano.
 
 `static/tests/theme.test.js` comprueba con Hoot el teclado y la distribución: que cada
 botón del compositor reciba su clic en columnas de 190 a 900 px, que una aprobación
 muestre entero el nombre del registro, que el botón de copiar no tape el código y que el
-panel del medidor quepa. `tests/test_js.py` lo ejecuta en una ventana de escritorio y en
-otra de 320 px, porque los estilos dependen del ancho real.
+panel del medidor quepa. También reduce el chat y la ventana flotante hasta 256 px de
+pantalla, con adjuntos, texto largo, mensajes en cola y el botón de detener, y comprueba
+que cada acción recibe su clic y que se llega a cada adjunto y al texto.
+
+`tests/test_js.py` lo ejecuta en una ventana de escritorio, en una de 320 px de ancho y en
+otra de 320 px de alto, porque los estilos dependen del tamaño real.
