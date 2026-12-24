@@ -73,15 +73,15 @@
         <xpath expr="//span[hasclass('mk_window_actions')]" position="attributes">
             <attribute name="t-on-keydown">(ev) => ['Enter', ' '].includes(ev.key) and (ev.preventDefault() or ev.target.click())</attribute>
         </xpath>
-        <xpath expr="//span[hasclass('mk_window_btn')][i[hasclass('fa-expand')]]" position="attributes">
+        <xpath expr="//span[hasclass('mk_window_btn')][contains(@t-on-click.stop, 'onFullscreen')]" position="attributes">
             <attribute name="role">button</attribute>
             <attribute name="tabindex">0</attribute>
         </xpath>
-        <xpath expr="//span[hasclass('mk_window_btn')][@t-att-title]" position="attributes">
+        <xpath expr="//span[hasclass('mk_window_btn')][contains(@t-on-click.stop, 'onToggleMinimized')]" position="attributes">
             <attribute name="role">button</attribute>
             <attribute name="tabindex">0</attribute>
         </xpath>
-        <xpath expr="//span[hasclass('mk_window_btn')][i[hasclass('fa-times')]]" position="attributes">
+        <xpath expr="//span[hasclass('mk_window_btn')][contains(@t-on-click.stop, 'onClose')]" position="attributes">
             <attribute name="role">button</attribute>
             <attribute name="tabindex">0</attribute>
         </xpath>
@@ -120,13 +120,13 @@
             <attribute name="role">listbox</attribute>
             <attribute name="t-att-id">fileInputId + '_list'</attribute>
         </xpath>
-        <xpath expr="//t[@t-foreach='agentMatches']/button" position="attributes">
+        <xpath expr="//button[hasclass('mk_slash_item')][contains(@t-on-click, 'pickAgent')]" position="attributes">
             <attribute name="role">option</attribute>
             <attribute name="tabindex">-1</attribute>
             <attribute name="t-att-id">fileInputId + '_' + agent_index</attribute>
             <attribute name="t-att-aria-selected">agent_index === localState.slashActive ? 'true' : 'false'</attribute>
         </xpath>
-        <xpath expr="//t[@t-foreach='slashCommands']/button" position="attributes">
+        <xpath expr="//button[hasclass('mk_slash_item')][contains(@t-on-click, 'pickSlashCommand')]" position="attributes">
             <attribute name="role">option</attribute>
             <attribute name="tabindex">-1</attribute>
             <attribute name="t-att-id">fileInputId + '_' + cmd_index</attribute>

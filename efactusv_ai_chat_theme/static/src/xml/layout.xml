@@ -7,7 +7,7 @@
 
     <!-- El menú «Más» se abre fuera del chat y no tenía clase que lo distinga. -->
     <t t-inherit="muk_ai.ChatMainHeader" t-inherit-mode="extension">
-        <xpath expr="//button[hasclass('mk_header_more')]/.." position="attributes">
+        <xpath expr="//button[hasclass('mk_header_more')]/ancestor::Dropdown[1]" position="attributes">
             <attribute name="menuClass">'ef_header_menu'</attribute>
         </xpath>
     </t>
