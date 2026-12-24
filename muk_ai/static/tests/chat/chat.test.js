@@ -61,6 +61,7 @@ function registerMocks({ sessions = [], agents = [] } = {}) {
     ]);
     onRpc('muk_ai.agent', 'search_read', () => agents);
     onRpc('muk_ai.space', 'fetch_spaces', () => []);
+    onRpc('muk_ai.space', 'fetch_general_domain', () => [['space_id', '=', false]]);
     const events = { opened: [], actions: [] };
     mockService('muk_ai.chat_window', {
         state: { windows: [] },
@@ -127,7 +128,7 @@ test('AIChat suggestions come from the active agent', async () => {
                 name: 'Helper',
                 description: '',
                 suggestions: [
-                    { label: 'Plan a trip', prompt: 'plan a trip' },
+                    { label: 'Plan a trip', prompt: 'plan a **trip**' },
                     { prompt: '   ' },
                     { label: 'Summarize', prompt: 'summarize this' },
                 ],
@@ -137,8 +138,16 @@ test('AIChat suggestions come from the active agent', async () => {
     const chat = await mountWithCleanup(AIChat, { props: {} });
     const list = chat.suggestions;
     expect(list).toHaveLength(2);
-    expect(list[0]).toEqual({ label: 'Plan a trip', prompt: 'plan a trip' });
-    expect(list[1]).toEqual({ label: 'Summarize', prompt: 'summarize this' });
+    expect(list[0]).toEqual({
+        label: 'Plan a trip',
+        prompt: 'plan a **trip**',
+        preview: 'plan a trip',
+    });
+    expect(list[1]).toEqual({
+        label: 'Summarize',
+        prompt: 'summarize this',
+        preview: 'summarize this',
+    });
 });
 
 test('onNewSession creates a fresh session and selects it', async () => {
@@ -285,7 +294,7 @@ test('_onUserBusEvent updates an existing sidebar row in place', async () => {
     expect(chat.state.sessions[0].name).toBe('New');
 });
 
-test('_onUserBusEvent for the active session mirrors fields on session state', async () => {
+test('_onUserBusEvent mirrors the metrics of the active session, not its state', async () => {
     registerMocks({ sessions: [{ id: 7, name: 'Demo', state: 'done' }] });
     const chat = await mountWithCleanup(AIChat, { props: {} });
     await chat.onSelectSession(7);
@@ -298,7 +307,8 @@ test('_onUserBusEvent for the active session mirrors fields on session state', a
         last_input_tokens: 10,
         context_window: 8000,
     });
-    expect(chat.session.state.status).toBe('running');
+    expect(chat.session.state.status).toBe('done');
+    expect(chat.state.sessions[0].state).toBe('running');
     expect(chat.session.state.iterationCount).toBe(3);
     expect(chat.session.state.inputTokens).toBe(42);
     expect(chat.session.state.outputTokens).toBe(17);
@@ -478,23 +488,6 @@ test('onOpenAttachment opens via the file viewer', async () => {
     });
     expect(opened).toHaveLength(1);
     expect(opened[0].id).toBe(5);
-});
-
-test('contextPercent returns an integer ratio of last/context window', async () => {
-    registerMocks({ sessions: [{ id: 7, name: 'Demo', state: 'done' }] });
-    const chat = await mountWithCleanup(AIChat, { props: {} });
-    await chat.onSelectSession(7);
-    chat.session.state.lastInputTokens = 2000;
-    chat.session.state.contextWindow = 8000;
-    expect(chat.contextPercent).toBe(25);
-});
-
-test('contextPercent is 0 when lastInputTokens is 0', async () => {
-    registerMocks({ sessions: [{ id: 7, name: 'Demo', state: 'done' }] });
-    const chat = await mountWithCleanup(AIChat, { props: {} });
-    await chat.onSelectSession(7);
-    chat.session.state.lastInputTokens = 0;
-    expect(chat.contextPercent).toBe(0);
 });
 
 test('isToolStreaming is true for null-result blocks while running', async () => {

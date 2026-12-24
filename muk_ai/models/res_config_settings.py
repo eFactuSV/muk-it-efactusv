@@ -1,12 +1,22 @@
 from __future__ import annotations
 
-from odoo import fields, models
+from odoo import api, fields, models
+
+from odoo.addons.muk_ai.tools import SEARCH_BACKENDS
 
 
 class ResConfigSettings(models.TransientModel):
-    """Expose AI provider, agent, and runtime limits in the settings."""
+    """Expose AI provider, agent, web search and runtime limits in the settings."""
 
     _inherit = 'res.config.settings'
+
+    # ----------------------------------------------------------
+    # Selections
+    # ----------------------------------------------------------
+
+    def _selection_ai_search_backend(self) -> list[tuple[str, str]]:
+        """Return the registered web search backends as selection values."""
+        return [(cls.code, cls.label) for cls in SEARCH_BACKENDS.values()]
 
     # ----------------------------------------------------------
     # Fields
@@ -20,6 +30,43 @@ class ResConfigSettings(models.TransientModel):
     ai_agent_id = fields.Many2one(
         related='company_id.default_ai_agent_id',
         readonly=False,
+    )
+
+    ai_search_backend = fields.Selection(
+        selection=lambda self: self._selection_ai_search_backend(),
+        string='Web Search Backend',
+        help=(
+            'Search API the web_search tool queries. Once set, every agent '
+            'with web search enabled searches through it instead of the '
+            "provider's built-in connector, on every provider. Country and "
+            'language follow the company and the user.'
+        ),
+        config_parameter='muk_ai.search_backend',
+    )
+
+    ai_search_api_key = fields.Char(
+        string='Web Search API Key',
+        config_parameter='muk_ai.search_api_key',
+    )
+
+    ai_search_needs_key = fields.Boolean(
+        compute='_compute_ai_search_requirements',
+        string='Backend Needs a Key',
+    )
+
+    ai_search_needs_url = fields.Boolean(
+        compute='_compute_ai_search_requirements',
+        string='Backend Needs a URL',
+    )
+
+    ai_search_url = fields.Char(
+        string='Web Search URL',
+        help=(
+            'Base URL of the self-hosted instance, e.g. http://searxng:8080. '
+            'Only a self-hosted backend is queried here; the vendor APIs '
+            'answer at their own endpoint and ignore this value.'
+        ),
+        config_parameter='muk_ai.search_url',
     )
 
     ai_max_iterations = fields.Integer(
@@ -62,4 +109,77 @@ class ResConfigSettings(models.TransientModel):
             'to disable.'
         ),
         config_parameter='muk_ai.turn_cost_limit',
+        digits=(12, 2),
     )
+
+    ai_monthly_budget = fields.Float(
+        string='Monthly Budget',
+        help=(
+            'Maximum all users together may spend per calendar month, in the '
+            'price currency of the models. A chat stops with an error once it '
+            'is reached. Set 0 to disable.'
+        ),
+        config_parameter='muk_ai.monthly_budget',
+        digits=(12, 2),
+    )
+
+    ai_user_monthly_budget = fields.Float(
+        string='Monthly Budget per User',
+        help=(
+            'Maximum each user may spend per calendar month, unless the user '
+            'has a budget of their own. Set 0 to disable.'
+        ),
+        config_parameter='muk_ai.user_monthly_budget',
+        digits=(12, 2),
+    )
+
+    ai_session_retention_enabled = fields.Boolean(
+        string='Chat Retention',
+        help=(
+            'Let the scheduled cleanup delete finished chats once they are '
+            'old enough. A chat that is still running is never touched.'
+        ),
+        config_parameter='muk_ai.session_retention_enabled',
+    )
+
+    ai_session_retention_days = fields.Integer(
+        string='Retention Days',
+        help='Days a finished chat is kept before the cleanup deletes it.',
+        config_parameter='muk_ai.session_retention_days',
+        default=90,
+    )
+
+    ai_usage_retention_months = fields.Integer(
+        string='Usage Retention',
+        help='Months the AI usage is kept, besides the current one.',
+        config_parameter='muk_ai.usage_retention_months',
+        default=6,
+    )
+
+    ai_client_action_timeout = fields.Integer(
+        string='Client Action Timeout (s)',
+        help=(
+            'Seconds a chat waits for the browser to carry out an action it '
+            'asked for before the cleanup answers for it and lets the turn '
+            'go on. Zero waits for good.'
+        ),
+        config_parameter='muk_ai.client_action_timeout',
+        default=600,
+    )
+
+    module_muk_ai_browser = fields.Boolean(
+        string='MuK AI Browser',
+        help='Agents read and act on the web pages in your browser.',
+    )
+
+    # ----------------------------------------------------------
+    # Compute
+    # ----------------------------------------------------------
+
+    @api.depends('ai_search_backend')
+    def _compute_ai_search_requirements(self) -> None:
+        """Tell the form which credentials the chosen backend actually takes."""
+        for record in self:
+            backend = SEARCH_BACKENDS.get(record.ai_search_backend)
+            record.ai_search_needs_key = bool(backend and backend.needs_key)
+            record.ai_search_needs_url = bool(backend and backend.needs_url)

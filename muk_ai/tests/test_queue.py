@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import psycopg2
 
-from odoo import models
+from odoo import models, modules
 from odoo.exceptions import UserError
 from odoo.tools import SQL
 
@@ -214,6 +214,19 @@ class TestAiSessionQueue(AITestCommon):
     # Tests: enqueue_message
     # ----------------------------------------------------------
 
+    def test_enqueue_message_queues_in_the_transaction_holding_the_session(self):
+        session = self._busy_session('own-lock')
+        with (
+            patch.object(modules.module, 'current_test', False),
+            patch.object(
+                type(self.env.registry),
+                'cursor',
+                side_effect=AssertionError('a second transaction waits on this one'),
+            ),
+        ):
+            session.enqueue_message('queued')
+        self.assertEqual(session.pending_ids.mapped('content'), ['queued'])
+
     def test_enqueue_message_queues_while_waiting_or_compacting(self):
         for state in ('waiting', 'compacting'):
             session = self._busy_session(f'queue-{state}', state=state)
@@ -283,7 +296,11 @@ class TestAiSessionQueue(AITestCommon):
                 for block in entry['content']
                 if block['type'] == 'input_text'
             ],
-            ['first half\n\nsecond half'],
+            [
+                'first half\n\nsecond half',
+                f'Attached file first.txt: odoo://attachment/{first.id}',
+                f'Attached file second.txt: odoo://attachment/{second.id}',
+            ],
         )
         self.assertEqual(
             [
@@ -490,13 +507,11 @@ class TestAiSessionQueue(AITestCommon):
         with (
             self._mock_responses(
                 [
-                    self._client_tool_payload(
-                        'browser_click', {'ref': 'e1'}, 'click_1'
-                    ),
+                    self._client_tool_payload('page_click', {'ref': 'e1'}, 'click_1'),
                     self._make_text_response('clicked it'),
                 ]
             ),
-            self._as_client_tool('browser_click'),
+            self._as_client_tool('page_click'),
         ):
             session.start('click the button')
             self.assertEqual(session.state, 'waiting')
@@ -515,3 +530,13 @@ class TestAiSessionQueue(AITestCommon):
         self.assertEqual(len(outputs), 1)
         self.assertEqual(json.loads(outputs[0]['output']), {'ok': True})
         self.assertEqual(self._event_kinds(session).count('client_action_result'), 1)
+
+    def test_public_pending_ask_flags_the_asks_that_queue_typed_input(self):
+        session = self.env['muk_ai.session'].create({'name': 'flagged'})
+        approval = session._public_pending_ask({'kind': 'approval', 'call_id': 'c1'})
+        self.assertTrue(approval['queues_input'])
+        client = session._public_pending_ask({'kind': 'client_action', 'actions': []})
+        self.assertTrue(client['queues_input'])
+        question = session._public_pending_ask({'kind': 'question', 'text': 'Which?'})
+        self.assertFalse(question['queues_input'])
+        self.assertIsNone(session._public_pending_ask({}))

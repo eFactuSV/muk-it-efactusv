@@ -1,3 +1,78 @@
+`1.29.0`
+-------
+
+- Chat Files in the Code Sandbox
+
+`1.28.0`
+-------
+
+- Systray Revamp
+
+`1.27.0`
+-------
+
+- Monthly Budgets
+
+`1.26.0`
+-------
+
+- Multiple Choice Questions
+
+`1.25.0`
+-------
+
+- Insert Field in Prompts
+
+`1.24.0`
+-------
+
+- Tools in the Chat
+
+`1.22.0`
+-------
+
+- Context and Usage Popover
+
+`1.21.0`
+-------
+
+- Automatic Spaces Section
+
+`1.20.0`
+-------
+
+- Reasoning Effort UI
+
+`1.19.0`
+-------
+
+- Web Search Backends
+
+`1.18.0`
+-------
+
+- Model Modalities
+
+`1.17.0`
+-------
+
+- Endpoint Regions
+
+`1.16.0`
+-------
+
+- Space Instructions
+
+`1.15.0`
+-------
+
+- Dedicated Bus
+
+`1.14.0`
+-------
+
+- Chat Sharing
+
 `1.13.0`
 -------
 

@@ -1,5 +1,33 @@
 from __future__ import annotations
 
+from odoo import modules
+from odoo.api import Environment
+from odoo.service.model import PG_CONCURRENCY_EXCEPTIONS_TO_RETRY
+
+# ----------------------------------------------------------
+# Transactions
+# ----------------------------------------------------------
+
+
+def commit_safe(env: Environment) -> None:
+    """Commit outside tests, re-raising on serialization conflicts.
+
+    Any long job that pays for something irreversible — an LLM round, a
+    batch of embeddings — has to land what it already bought before the
+    worker is killed at its time limit, and a test transaction must never
+    be committed out from under the runner.
+
+    :param env: the environment whose cursor to commit
+    """
+    if not modules.module.current_test:
+        try:
+            env.cr.commit()
+        except PG_CONCURRENCY_EXCEPTIONS_TO_RETRY:
+            env.cr.rollback()
+            env.invalidate_all()
+            raise
+
+
 # ----------------------------------------------------------
 # Model Defaults
 # ----------------------------------------------------------
@@ -50,6 +78,9 @@ TURN_WALLCLOCK_SECONDS = 3600
 CLIENT_ACTION_TIMEOUT_SECONDS = 600
 WALLCLOCK_SAFETY_MARGIN = 30
 WALLCLOCK_MIN_SECONDS = 30
+STREAM_STOP_MARGIN = 10
+
+GC_SESSION_BATCH = 1000
 
 # ----------------------------------------------------------
 # Worker Coordination
@@ -99,6 +130,10 @@ COMPACT_SUMMARY_REINJECTION = (
 
 class StreamCancelled(Exception):
     """Raised to abort an in-progress streaming agent turn."""
+
+
+class TurnSuperseded(StreamCancelled):
+    """Raised when a newer turn has replaced the one being streamed."""
 
 
 def coerce_ids(values) -> list[int]:

@@ -3,6 +3,7 @@ from __future__ import annotations
 from unittest.mock import patch
 
 from odoo import fields, models
+from odoo.exceptions import AccessError
 from odoo.tests.common import new_test_user, tagged
 
 from odoo.addons.mail.tests.common import MailCommon
@@ -18,6 +19,7 @@ class TestRouter(MailCommon):
 
     @classmethod
     def setUpClass(cls) -> None:
+        """Create the model references, the container and a target partner."""
         super().setUpClass()
 
         cls.model_res_partner = cls.env.ref('base.model_res_partner')
@@ -147,7 +149,7 @@ class TestRouter(MailCommon):
         wizard = self.env['muk_mail_route.router'].create(
             {
                 'configuration_id': config.id,
-                'reference': f'{self.partner_target._name},{self.partner_target.id}',
+                'res_id': self.partner_target.id,
                 'message_ids': [fields.Command.set([msg.id])],
             }
         )
@@ -183,7 +185,7 @@ class TestRouter(MailCommon):
         wizard = self.env['muk_mail_route.router'].create(
             {
                 'configuration_id': config.id,
-                'reference': f'{self.partner_target._name},{self.partner_target.id}',
+                'res_id': self.partner_target.id,
                 'message_ids': [fields.Command.set([msg.id])],
             }
         )
@@ -274,7 +276,50 @@ class TestRouter(MailCommon):
         self.assertFalse(wizard.notify)
         self.assertFalse(wizard.set_is_internal)
 
-    def test_reference_selection_follows_model_access(self):
+    def test_router_and_manager_route_and_delete_lost_messages(self):
+        config = self.env['muk_mail_route.configuration'].create(
+            {
+                'name': 'Attach as User',
+                'model_id': self.model_res_partner.id,
+                'route_type': 'search',
+            }
+        )
+        for group in (
+            'muk_mail_route.group_mail_route_user',
+            'base.group_erp_manager',
+        ):
+            with self.subTest(group=group):
+                user = new_test_user(
+                    self.env,
+                    group,
+                    groups=f'base.group_user,base.group_partner_manager,{group}',
+                )
+                routed, deleted = (
+                    self._post_message(subject=subject).with_user(user)
+                    for subject in ('Routed', 'Deleted')
+                )
+                self.assertEqual(routed.read(['subject'])[0]['subject'], 'Routed')
+                self.env['muk_mail_route.router'].with_user(user).create(
+                    {
+                        'configuration_id': config.id,
+                        'res_id': self.partner_target.id,
+                        'message_ids': [fields.Command.set(routed.ids)],
+                    }
+                ).action_route()
+                self.assertEqual(
+                    (routed.sudo().model, routed.sudo().res_id),
+                    ('res.partner', self.partner_target.id),
+                )
+                deleted.unlink()
+                self.assertFalse(deleted.exists())
+
+    def test_plain_user_cannot_read_lost_messages(self):
+        user = new_test_user(self.env, 'route_plain_reader', groups='base.group_user')
+        msg = self._post_message(subject='Hidden')
+        with self.assertRaises(AccessError):
+            msg.with_user(user).read(['subject'])
+
+    def test_model_selection_follows_model_access(self):
         plain_user = new_test_user(
             self.env,
             'router_plain_user',
@@ -287,10 +332,8 @@ class TestRouter(MailCommon):
         )
         wizard_model = self.env['muk_mail_route.router']
 
-        plain_models = dict(wizard_model.with_user(plain_user)._selection_reference())
-        manager_models = dict(
-            wizard_model.with_user(manager_user)._selection_reference()
-        )
+        plain_models = dict(wizard_model.with_user(plain_user)._selection_model())
+        manager_models = dict(wizard_model.with_user(manager_user)._selection_model())
 
         self.assertIn('res.partner', plain_models)
         self.assertNotIn('muk_mail_route.container', plain_models)

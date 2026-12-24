@@ -1,4 +1,4 @@
-import { onWillStart, onWillUnmount, useState } from '@odoo/owl';
+import { onWillDestroy, onWillStart, useState } from '@odoo/owl';
 
 import { useService } from '@web/core/utils/hooks';
 
@@ -8,7 +8,7 @@ import { useService } from '@web/core/utils/hooks';
  * Loads the badge once before mount and keeps it live via the
  * "muk_ai.notification_badge" bus channel.
  *
- * @returns {{count: number, unreadIds: number[], spaceUnread: object, isUnread: (sessionId: number) => boolean}}
+ * @returns {{count: number, unreadIds: number[], spaceUnread: object, isUnread: (sessionId: number) => boolean, apply: (payload: object) => void}}
  */
 export function useNotificationBadge() {
     const orm = useService('orm');
@@ -18,6 +18,7 @@ export function useNotificationBadge() {
         unreadIds: [],
         spaceUnread: {},
         isUnread: (sessionId) => badge.unreadIds.includes(sessionId),
+        apply: (payload) => applyPush(payload),
     });
     let pushed = false;
     const apply = (payload) => {
@@ -47,6 +48,6 @@ export function useNotificationBadge() {
         }
     });
     bus.subscribe('muk_ai.notification_badge', applyPush);
-    onWillUnmount(() => bus.unsubscribe('muk_ai.notification_badge', applyPush));
+    onWillDestroy(() => bus.unsubscribe('muk_ai.notification_badge', applyPush));
     return badge;
 }

@@ -3,7 +3,7 @@ from __future__ import annotations
 import base64
 import io
 import json
-from contextlib import AbstractContextManager
+from contextlib import AbstractContextManager, nullcontext
 from unittest.mock import MagicMock, patch
 
 from PIL import Image
@@ -135,6 +135,14 @@ class TestToolVision(AITestCommon):
             and item.get('call_id') == call_id
         ]
 
+    def _shown_images(self, session: models.Model) -> list[int]:
+        """Return how many images each ``tool_images`` event shows in the chat."""
+        return [
+            len(event['images'])
+            for event in session.fetch_events(limit=500)['events']
+            if event.get('kind') == 'tool_images'
+        ]
+
     def _vision_entry_after(self, session: models.Model, output: dict) -> dict | None:
         """Return the first user entry following the given output item."""
         conversation = session.conversation or []
@@ -163,16 +171,21 @@ class TestToolVision(AITestCommon):
         outputs = self._outputs_for(session, 'c0')
         self.assertEqual(len(outputs), 1)
         cleaned = json.loads(outputs[0]['output'])
-        self.assertEqual(cleaned['text'], 'Captured desktop 1280')
         self.assertNotIn('images', cleaned)
         entry = self._vision_entry_after(session, outputs[0])
         self.assertIsNotNone(entry)
         blocks = [b for b in entry['content'] if b['type'] == 'muk_ai_attachment']
         self.assertEqual(len(blocks), 1)
         attachment = self.env['ir.attachment'].browse(blocks[0]['attachment_id'])
+        self.assertEqual(
+            cleaned['text'],
+            'Captured desktop 1280\nStored file desktop: '
+            f'odoo://attachment/{attachment.id}',
+        )
         self.assertEqual(attachment.mimetype, 'image/png')
         self.assertEqual(attachment.res_model, 'muk_ai.session')
         self.assertEqual(attachment.res_id, session.id)
+        self.assertEqual(self._shown_images(session), [1])
 
     def test_vision_entry_materializes_to_image_block(self):
         session = self._new_session()
@@ -188,7 +201,11 @@ class TestToolVision(AITestCommon):
             session.start('render it')
         entry = self._vision_entry_after(session, self._outputs_for(session, 'c0')[0])
         materialized = self.provider._materialize_inputs([entry])
-        block = materialized[0]['content'][0]
+        [block] = [
+            block
+            for block in materialized[0]['content']
+            if block['type'] == 'muk_ai_attachment'
+        ]
         self.assertEqual(block['strategy'], 'image')
         self.assertEqual(base64.b64decode(block['data_b64']), base64.b64decode(PNG_B64))
 
@@ -211,6 +228,51 @@ class TestToolVision(AITestCommon):
         self.assertIn('cannot be shown to this model', cleaned['text'])
         self.assertNotIn('images', cleaned)
         self.assertIsNone(self._vision_entry_after(session, outputs[0]))
+        self.assertEqual(self._shown_images(session), [1])
+
+    def test_server_tool_resource_file_reaches_a_model_that_reads_it(self):
+        for mimetype, vision, shown in (
+            ('application/pdf', True, 1),
+            ('application/pdf', False, 0),
+            ('application/zip', True, 0),
+        ):
+            with self.subTest(mimetype=mimetype, vision=vision):
+                session = self._new_session()
+                resource = {
+                    'uri': 'odoo://attachment/1',
+                    'mimeType': mimetype,
+                    'name': 'scan',
+                    'blob': PNG_B64,
+                }
+                with (
+                    self._script_provider(
+                        [
+                            self._tool_payload('read_resource', {}, 'c0'),
+                            self._text_payload('done'),
+                        ]
+                    ),
+                    self._mock_call([{'type': 'resource', 'resource': resource}]),
+                    nullcontext() if vision else self._no_vision(session),
+                ):
+                    session.start('read it')
+                [output] = self._outputs_for(session, 'c0')
+                self.assertNotIn(PNG_B64, output['output'])
+                self.assertIn('odoo://attachment/1', output['output'])
+                self.assertEqual('cannot be shown' in output['output'], not shown)
+                files = self.env['ir.attachment'].search(
+                    [('res_model', '=', 'muk_ai.session'), ('res_id', '=', session.id)]
+                )
+                self.assertEqual(output['output'].count('Stored file'), len(files))
+                for file in files:
+                    self.assertIn(f'odoo://attachment/{file.id}', output['output'])
+                entry = self._vision_entry_after(session, output) or {}
+                blocks = [
+                    block
+                    for block in entry.get('content', [])
+                    if block['type'] == 'muk_ai_attachment'
+                ]
+                self.assertEqual(len(blocks), shown)
+                self.assertEqual(self._shown_images(session), [])
 
     # ----------------------------------------------------------
     # Tests: client action result path

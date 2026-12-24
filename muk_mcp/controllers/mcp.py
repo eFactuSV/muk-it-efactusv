@@ -19,7 +19,10 @@ from odoo.addons.muk_mcp.tools import common, protocol, version
 from odoo.addons.muk_mcp.tools.content import (
     is_textual_mimetype, normalize_mimetype
 )
-from odoo.addons.muk_mcp.tools.exception import MCPScopeDenied
+from odoo.addons.muk_mcp.tools.exception import (
+    MCPCapabilityRequired,
+    MCPResourceNotFound,
+)
 from odoo.addons.muk_mcp.tools.version import ProtocolProfile
 
 class MCPController(http.Controller):
@@ -39,13 +42,8 @@ class MCPController(http.Controller):
 
     def _log_request(self, method, **kwargs):
         if config.get('mcp_logging', True):
-            key = getattr(request, '_mcp_key', None)
             request.env['muk_mcp.log'].log(
-                key_id=key.id if key else None,
-                user_id=request.env.uid,
-                method=method,
-                ip_address=request.httprequest.remote_addr,
-                **kwargs,
+                user_id=request.env.uid, method=method, **kwargs,
             )
 
     def _get_tool_enforce_scope(self) -> str | None:
@@ -124,7 +122,7 @@ class MCPController(http.Controller):
         )
         if meta_version and header_version and meta_version != header_version:
             return None, protocol.make_jsonrpc_error(
-                common.JSONRPC_INVALID_PARAMS,
+                common.MCP_HEADER_MISMATCH,
                 (
                     'Protocol version mismatch between the '
                     f'{version.MCP_PROTOCOL_VERSION_HEADER} header '
@@ -141,7 +139,7 @@ class MCPController(http.Controller):
             profile = version.get_profile(requested)
             if profile.stateless and not header_version:
                 return None, protocol.make_jsonrpc_error(
-                    common.JSONRPC_INVALID_PARAMS,
+                    common.MCP_HEADER_MISMATCH,
                     (
                         f'The {version.MCP_PROTOCOL_VERSION_HEADER} header is '
                         f'required on protocol revision {requested}'
@@ -172,7 +170,7 @@ class MCPController(http.Controller):
             return None
         required = [version.META_PROTOCOL_VERSION]
         if method != 'server/discover':
-            required += [version.META_CLIENT_INFO, version.META_CLIENT_CAPABILITIES]
+            required.append(version.META_CLIENT_CAPABILITIES)
         meta = params.get('_meta')
         meta = meta if isinstance(meta, dict) else {}
         if missing := [key for key in required if meta.get(key) is None]:
@@ -181,6 +179,44 @@ class MCPController(http.Controller):
                 f'Missing required _meta fields: {", ".join(missing)}',
                 request_id=request_id,
             )
+        return None
+
+    def _check_request_headers(
+        self,
+        method: str,
+        params: dict[str, Any],
+        request_id: Any = None,
+    ) -> dict[str, Any] | None:
+        """Verify the mirrored request headers agree with the body.
+
+        The transport mirrors the method and the tool, prompt or resource name into
+        ``Mcp-Method`` and ``Mcp-Name`` so an intermediary can route without parsing
+        the body; a value that disagrees would let that intermediary and this server
+        act on different requests. A header the client did not send is not faulted:
+        the revision asks clients to send them, but rejecting the clients that do
+        not would break exchanges that work today.
+
+        :return: a JSON-RPC error when a header contradicts the body, else ``None``.
+        """
+        headers = request.httprequest.headers
+        mirrored = [(version.MCP_METHOD_HEADER, method)]
+        if method in version.MCP_NAME_METHODS:
+            mirrored.append(
+                (version.MCP_NAME_HEADER, params.get('name') or params.get('uri')),
+            )
+        for header, expected in mirrored:
+            sent = headers.get(header)
+            if sent is None or expected is None:
+                continue
+            if version.decode_header_value(sent) != expected:
+                return protocol.make_jsonrpc_error(
+                    common.MCP_HEADER_MISMATCH,
+                    (
+                        f'Header mismatch: the {header} header does not match '
+                        'the request body'
+                    ),
+                    request_id=request_id,
+                )
         return None
 
     def _get_header_profile(self) -> ProtocolProfile:
@@ -208,6 +244,8 @@ class MCPController(http.Controller):
         code = error.get('code')
         if code in (
             common.MCP_UNSUPPORTED_PROTOCOL_VERSION,
+            common.MCP_HEADER_MISMATCH,
+            common.MCP_MISSING_CAPABILITY,
             common.JSONRPC_INVALID_PARAMS,
         ):
             return 400
@@ -403,6 +441,9 @@ class MCPController(http.Controller):
         )
         if error is not None:
             return error
+        error = self._check_request_headers(method, params, request_id=request_id)
+        if error is not None:
+            return error
         if method not in self._get_unauthenticated_methods(profile):
             _caller, error = self._resolve_identity(
                 profile,
@@ -415,6 +456,20 @@ class MCPController(http.Controller):
         start = time.time()
         try:
             result = handler(params)
+        except MCPResourceNotFound:
+            return protocol.make_jsonrpc_error(
+                common.JSONRPC_INVALID_PARAMS,
+                'Resource not found',
+                data={'uri': params.get('uri') or ''},
+                request_id=request_id,
+            )
+        except MCPCapabilityRequired as exc:
+            return protocol.make_jsonrpc_error(
+                common.MCP_MISSING_CAPABILITY,
+                str(exc),
+                data={'requiredCapabilities': exc.capabilities},
+                request_id=request_id,
+            )
         except Exception as exc:
             if not is_tool_call:
                 self._log_request(
@@ -425,12 +480,15 @@ class MCPController(http.Controller):
                 )
             return protocol.make_jsonrpc_error(
                 common.JSONRPC_INTERNAL_ERROR,
-                'Internal server error',
+                protocol.format_internal_error(exc),
                 request_id=request_id,
             )
         if method.startswith('notifications/'):
             return None
-        return protocol.make_jsonrpc_response(result, request_id=request_id)
+        return protocol.make_jsonrpc_response(
+            protocol.make_result_envelope(result, profile, method),
+            request_id=request_id,
+        )
 
     def _handle_initialize(self, params: dict[str, Any]) -> dict[str, Any]:
         """Handle ``initialize``: create a session and return the server capabilities.
@@ -549,50 +607,33 @@ class MCPController(http.Controller):
                 [protocol.make_text_content('Tool name is required')],
                 is_error=True,
             )
-        enforce_scope = self._get_tool_enforce_scope()
-        try:
-            result, _record_info = retrying(
-                partial(
-                    request.env['muk_mcp.tool']._call,
-                    tool_name,
-                    params.get('arguments', {}),
-                    request.env,
-                    enforce_scope=enforce_scope,
-                ),
+        return retrying(
+            partial(
+                request.env['muk_mcp.tool']._call_result,
+                tool_name,
+                params.get('arguments', {}),
                 request.env,
-            )
-        except MCPScopeDenied as exc:
-            return protocol.make_tool_result(
-                [protocol.make_text_content(str(exc))],
-                is_error=True,
-            )
-        except (AccessError, UserError) as exc:
-            return protocol.make_tool_result(
-                [protocol.make_text_content(str(exc))],
-                is_error=True,
-            )
-        except Exception:
-            return protocol.make_tool_result(
-                [protocol.make_text_content('Internal server error')],
-                is_error=True,
-            )
-        if isinstance(result, protocol.ToolContent):
-            return protocol.make_tool_result(result)
-        return protocol.make_tool_result(
-            [protocol.make_text_content(result)]
+                enforce_scope=self._get_tool_enforce_scope(),
+            ),
+            request.env,
         )
 
     def _handle_resources_read(self, params):
+        """Handle ``resources/read``: resolve the URI to content or report it missing.
+
+        An empty ``contents`` array is ambiguous -- it reads as a resource that
+        exists and is blank -- so an unresolvable URI is answered as not found.
+        """
         if not (uri := (params or {}).get('uri')):
-            return {'contents': []}
+            raise MCPResourceNotFound
         try:
             mimetype, raw, name = (
                 request.env['muk_mcp.mixin']._resolve_resource_uri(
                     uri
                 )
             )
-        except (UserError, AccessError):
-            return {'contents': []}
+        except (UserError, AccessError) as exc:
+            raise MCPResourceNotFound from exc
         normalized = normalize_mimetype(
             mimetype
         )

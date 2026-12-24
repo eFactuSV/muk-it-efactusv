@@ -1,5 +1,5 @@
 import { describe, expect, test } from '@odoo/hoot';
-import { queryAll, queryAllTexts } from '@odoo/hoot-dom';
+import { queryAll, queryAllProperties, queryAllTexts } from '@odoo/hoot-dom';
 import { animationFrame } from '@odoo/hoot-mock';
 import {
     defineModels,
@@ -45,6 +45,20 @@ class SessionStub extends models.Model {
         { id: 1, name: 'Full', log: LOG },
         { id: 2, name: 'Empty', log: [] },
         { id: 3, name: 'Broken', log: false },
+        {
+            id: 4,
+            name: 'Choice',
+            log: [
+                { event_id: 1, kind: 'user_message', content: 'Pick a colour' },
+                {
+                    event_id: 2,
+                    kind: 'ask_user',
+                    call_id: 'a1',
+                    text: 'Which colour?',
+                    options: ['Red', 'Blue'],
+                },
+            ],
+        },
     ];
 }
 defineModels([SessionStub]);
@@ -83,6 +97,12 @@ test('the field renders the whole transcript of a session log', async () => {
     expect(queryAll('.mk_bubble_body strong').length).toBeGreaterThan(0);
 });
 
+test('a question with options renders its options read-only', async () => {
+    await mountField(4);
+    expect(queryAllTexts('.mk_ask_option')).toEqual(['Red', 'Blue']);
+    expect(queryAllProperties('.mk_ask_option', 'disabled')).toEqual([true, true]);
+});
+
 test('an empty or missing log renders no turn at all', async () => {
     const empty = await mountField(2);
     expect(empty.turns).toEqual([]);
@@ -100,10 +120,13 @@ test('tool cards expand and collapse per call id', async () => {
     expect(field.isToolExpanded('c1')).toBe(false);
 });
 
-test('a resolved tool stays visible even when the turn carries an ask', async () => {
+test('a tool stays hidden behind its ask unless it answered with an error', async () => {
     const field = await mountField(1);
     const turn = { blocks: [{ type: 'ask', callId: 'c1' }] };
-    expect(field.isToolHiddenForAsk({ callId: 'c1', result: '[]' }, turn)).toBe(false);
+    expect(field.isToolHiddenForAsk({ callId: 'c1', result: '[]' }, turn)).toBe(true);
+    expect(
+        field.isToolHiddenForAsk({ callId: 'c1', result: '{"error": "x"}' }, turn),
+    ).toBe(false);
     expect(field.isToolHiddenForAsk({ callId: 'c1', result: null }, turn)).toBe(true);
     expect(field.isToolHiddenForAsk({ callId: 'c2', result: null }, turn)).toBe(false);
 });

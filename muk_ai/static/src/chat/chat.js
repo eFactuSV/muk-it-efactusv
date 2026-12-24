@@ -3,8 +3,10 @@ import {
     markup,
     onMounted,
     onPatched,
+    onWillDestroy,
     onWillStart,
     onWillUnmount,
+    useEffect,
     useRef,
     useState,
 } from '@odoo/owl';
@@ -22,12 +24,16 @@ import { DropdownItem } from '@web/core/dropdown/dropdown_item';
 
 import { toFileModel, toInlineImageFile } from '@muk_ai/core/attachment/attachment';
 import { AttachmentCard } from '@muk_ai/core/attachment/attachment_card';
+import { AIChatShareUsers } from '@muk_ai/chat/share/share_users';
 import { useNotificationBadge } from '@muk_ai/core/notification_badge';
 import {
+    agentImage,
+    agentSuggestions,
     approvalPill,
-    costTooltip,
-    formatCost,
-    formatRelativeTime,
+    chatLists,
+    effortPill,
+    extraPills,
+    selectPill,
     formatTimestamp,
     inputPlaceholder,
     statusBadgeClass,
@@ -36,6 +42,7 @@ import {
 } from '@muk_ai/chat/utils';
 
 import { ChatComposer } from '@muk_ai/chat/composer/chat_composer';
+import { isToolBlockHidden, turnRendererFor } from '@muk_ai/chat/session/turns';
 import { useAiSession } from '@muk_ai/chat/session/use_ai_session';
 import {
     onScrollUpNearTop,
@@ -69,21 +76,22 @@ import {
 import { seedSessionContext } from '@muk_ai/views/context';
 
 export const SESSION_PAGE_SIZE = 20;
+
+/** Session fields every sidebar list reads. */
+const SIDEBAR_SESSION_FIELDS = [
+    'id',
+    'name',
+    'state',
+    'awaiting_user',
+    'create_date',
+    'space_id',
+    'share_user_ids',
+    'user_id',
+];
+
 export const SPACE_PAGE_SIZE = 10;
 const SESSION_SEARCH_LIMIT = 100;
 const SESSION_SEARCH_DEBOUNCE_MS = 250;
-
-function normalizeSuggestions(raw) {
-    if (!Array.isArray(raw)) {
-        return [];
-    }
-    return raw
-        .filter((s) => s && typeof s.prompt === 'string' && s.prompt.trim())
-        .map((s) => ({
-            label: (typeof s.label === 'string' && s.label) || s.prompt,
-            prompt: s.prompt,
-        }));
-}
 
 /** Full-page AI chat client: sidebar, conversation, and composer. */
 export class AIChat extends Component {
@@ -100,13 +108,11 @@ export class AIChat extends Component {
         SourceList,
         Dropdown,
         DropdownItem,
+        AIChatShareUsers,
     };
     static props = ['*'];
     get suggestions() {
-        const agents = this.session.state.agents || [];
-        const agent =
-            agents.find((a) => a.id === this.session.state.agentId) || agents[0];
-        return normalizeSuggestions(agent && agent.suggestions);
+        return agentSuggestions(this.session.state);
     }
     setup() {
         this.orm = useService('orm');
@@ -114,7 +120,8 @@ export class AIChat extends Component {
         this.action = useService('action');
         this.chatWindow = useService('muk_ai.chat_window');
         this.notification = useService('notification');
-        this.ui = useService('ui');
+        this.ui = useState(useService('ui'));
+        this.agentImage = agentImage;
         this.session = useAiSession({
             surface: 'fullscreen',
             onRefresh: () => this._loadSessions(),
@@ -138,6 +145,7 @@ export class AIChat extends Component {
             loading: true,
             sessions: [],
             spaces: [],
+            generalDomain: null,
             spaceSessions: {},
             sessionsOffset: 0,
             sessionsHasMore: false,
@@ -152,12 +160,11 @@ export class AIChat extends Component {
             activeMatchIdx: 0,
             scrollTarget: null,
             askViews: {},
+            askOpen: {},
             sourcesExpanded: {},
-            resumeTick: 0,
         });
         this._sessionsSearchSeq = 0;
         this._sessionsSearchTimer = null;
-        this._resumeTickInterval = null;
         this.rootRef = useRef('root');
         const {
             scrollRef,
@@ -186,13 +193,11 @@ export class AIChat extends Component {
             'mk_chat_dropzone',
             () => this.session.canAttach(),
         );
+        this._connectUserBus();
+        onWillDestroy(() => this._disconnectUserBus());
         onWillStart(async () => {
-            await Promise.all([
-                this._loadSessions(),
-                this._loadSpaces(),
-                this.session.loadAgents(),
-            ]);
-            this._connectUserBus();
+            await this._loadSpaces();
+            await Promise.all([this._loadSessions(), this.session.loadAgents()]);
             const requested = this._getRequestedSessionId();
             const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
             let opened = false;
@@ -224,28 +229,23 @@ export class AIChat extends Component {
         onMounted(() => {
             this._installImageClickHandler();
             this._installRootPasteHandler();
-            this._resumeTickInterval = window.setInterval(() => {
-                if (
-                    this.session.state.status === 'waiting_schedule' &&
-                    this.session.state.resumeAt
-                ) {
-                    this.state.resumeTick += 1;
-                }
-            }, 5000);
         });
         onPatched(() => {
             this._handleScrollTarget();
         });
+        useEffect(
+            (focus) => {
+                if (focus && this.state.artifactsHidden) {
+                    this.openArtifacts();
+                }
+            },
+            () => [this.session.state.artifactsFocus],
+        );
         onWillUnmount(() => {
-            this._disconnectUserBus();
             this._uninstallRootPasteHandler();
             if (this._sessionsSearchTimer !== null) {
                 window.clearTimeout(this._sessionsSearchTimer);
                 this._sessionsSearchTimer = null;
-            }
-            if (this._resumeTickInterval !== null) {
-                window.clearInterval(this._resumeTickInterval);
-                this._resumeTickInterval = null;
             }
         });
     }
@@ -291,10 +291,15 @@ export class AIChat extends Component {
         this.fileViewer.open(toInlineImageFile(src));
     }
     /**
-     * Load the spaces shown in the sidebar tree.
+     * Load the spaces shown in the sidebar tree, and what falls outside them.
      */
     async _loadSpaces() {
-        this.state.spaces = await this.orm.call('muk_ai.space', 'fetch_spaces', []);
+        const [spaces, generalDomain] = await Promise.all([
+            this.orm.call('muk_ai.space', 'fetch_spaces', []),
+            this.orm.call('muk_ai.space', 'fetch_general_domain', []),
+        ]);
+        this.state.spaces = spaces;
+        this.state.generalDomain = generalDomain;
     }
     /**
      * Load a page of the chats of one space into its branch of the tree.
@@ -314,7 +319,9 @@ export class AIChat extends Component {
         const filtered =
             unreadOnly === null ? !!(branch && branch.unreadOnly) : unreadOnly;
         const domain = [
+            '|',
             ['user_id', '=', user.userId],
+            ['share_user_ids', 'in', [user.userId]],
             ...space.session_domain,
             ...(filtered ? [['notification_unread', '=', true]] : []),
         ];
@@ -324,7 +331,7 @@ export class AIChat extends Component {
         const page = await this.orm.searchRead(
             'muk_ai.session',
             domain,
-            ['id', 'name', 'state', 'create_date', 'space_id'],
+            SIDEBAR_SESSION_FIELDS,
             { limit: SPACE_PAGE_SIZE, offset, order: 'create_date DESC' },
         );
         if (this._spaceLoadSeq[spaceId] !== seq) {
@@ -339,6 +346,29 @@ export class AIChat extends Component {
             unreadOnly: filtered,
         };
     }
+    /**
+     * The chats of the current user that no space collects.
+     *
+     * The exclusions come from the server, which is the only side that knows
+     * which spaces exist: a space added by another module takes its chats out
+     * of this list without anything here having to hear about it.
+     *
+     * @returns {Array} a search domain on `muk_ai.session`
+     */
+    get ownSessionsDomain() {
+        return [
+            ...chatLists.domain,
+            ...(this.state.generalDomain ?? [['space_id', '=', false]]),
+        ];
+    }
+    /**
+     * The chats of the current user matching a search.
+     * @param {string} query what was typed in the sidebar search
+     * @returns {Array} a search domain on `muk_ai.session`
+     */
+    sessionSearchDomain(query) {
+        return [...chatLists.domain, ['name', 'ilike', query]];
+    }
     async _loadSessions() {
         if (this.state.sessionsSearchMode) {
             await this._searchSessions(this.state.sessionsQuery);
@@ -347,11 +377,8 @@ export class AIChat extends Component {
         const seq = ++this._loadSeq;
         const sessions = await this.orm.searchRead(
             'muk_ai.session',
-            [
-                ['user_id', '=', user.userId],
-                ['space_id', '=', false],
-            ],
-            ['id', 'name', 'state', 'create_date', 'space_id'],
+            this.ownSessionsDomain,
+            SIDEBAR_SESSION_FIELDS,
             { limit: SESSION_PAGE_SIZE, offset: 0, order: 'create_date DESC' },
         );
         if (seq === this._loadSeq) {
@@ -373,11 +400,8 @@ export class AIChat extends Component {
             const seq = this._loadSeq;
             const next = await this.orm.searchRead(
                 'muk_ai.session',
-                [
-                    ['user_id', '=', user.userId],
-                    ['space_id', '=', false],
-                ],
-                ['id', 'name', 'state', 'create_date', 'space_id'],
+                this.ownSessionsDomain,
+                SIDEBAR_SESSION_FIELDS,
                 {
                     limit: SESSION_PAGE_SIZE,
                     offset: this.state.sessionsOffset,
@@ -402,11 +426,8 @@ export class AIChat extends Component {
         try {
             const sessions = await this.orm.searchRead(
                 'muk_ai.session',
-                [
-                    ['user_id', '=', user.userId],
-                    ['name', 'ilike', query],
-                ],
-                ['id', 'name', 'state', 'create_date', 'space_id'],
+                this.sessionSearchDomain(query),
+                SIDEBAR_SESSION_FIELDS,
                 { limit: SESSION_SEARCH_LIMIT, order: 'create_date DESC' },
             );
             if (seq !== this._sessionsSearchSeq) {
@@ -448,6 +469,7 @@ export class AIChat extends Component {
             return;
         }
         await this.session.load(sessionId);
+        this.chatWindow.close(sessionId);
         this.scrollToBottom(true);
         if (typeof window !== 'undefined' && window.innerWidth < 768) {
             this.state.sidebarHidden = true;
@@ -463,7 +485,7 @@ export class AIChat extends Component {
      * @returns {Promise<number>} the created session id
      */
     async onNewSession(values = {}) {
-        const name = _t('Chat %s', new Date().toLocaleString());
+        const name = _t('New Chat');
         const carryOver = this.session.state.viewContext;
         this.session.state.loading = true;
         let id;
@@ -499,6 +521,14 @@ export class AIChat extends Component {
     async onSelectSession(sessionId) {
         await this._selectSession(sessionId);
     }
+    /** Redraw the sidebar so a chat just shared shows its faces on the row. */
+    async onShareChanged() {
+        const sessionId = this.session.state.sessionId;
+        if (sessionId) {
+            await this.session.load(sessionId);
+        }
+        await this._loadSessions();
+    }
     async onRenameSession(sessionId, name) {
         await this.orm.write('muk_ai.session', [sessionId], { name });
         await this._loadSessions();
@@ -529,10 +559,24 @@ export class AIChat extends Component {
         await this.orm.write('muk_ai.space', [spaceId], values);
         await this._loadSpaces();
     }
+    /**
+     * Mark the unread chats of the given spaces as read, and widen the
+     * branches that showed only unread chats.
+     * @param {number[]} spaceIds
+     */
+    async onSpaceMarkRead(spaceIds) {
+        this.badge.apply(await this.orm.call('muk_ai.space', 'mark_read', [spaceIds]));
+        for (const spaceId of spaceIds) {
+            if (this.state.spaceSessions[spaceId]?.unreadOnly) {
+                await this._loadSpaceSessions(spaceId, false, false);
+            }
+        }
+    }
     async onSpaceDelete(spaceId) {
         await this.orm.unlink('muk_ai.space', [spaceId]);
         delete this.state.spaceSessions[spaceId];
-        await Promise.all([this._loadSpaces(), this._loadSessions()]);
+        await this._loadSpaces();
+        await this._loadSessions();
     }
     /**
      * Persist the new order of the personal spaces after a drag.
@@ -595,9 +639,15 @@ export class AIChat extends Component {
         this.state.sidebarHidden = !this.state.sidebarHidden;
     }
     toggleArtifacts() {
-        const willOpen = this.state.artifactsHidden;
-        this.state.artifactsHidden = !this.state.artifactsHidden;
-        if (willOpen && typeof window !== 'undefined' && window.innerWidth < 1200) {
+        if (this.state.artifactsHidden) {
+            this.openArtifacts();
+            return;
+        }
+        this.state.artifactsHidden = true;
+    }
+    openArtifacts() {
+        this.state.artifactsHidden = false;
+        if (typeof window !== 'undefined' && window.innerWidth < 1200) {
             this.state.sidebarHidden = true;
         }
     }
@@ -778,6 +828,20 @@ export class AIChat extends Component {
         const file = toFileModel(attachment);
         this.fileViewer.open(file);
     }
+    /**
+     * Reload the space branches already on screen.
+     *
+     * A chat a space collects belongs in that branch and nowhere else, so one
+     * that never reaches the loose list is looked for where it does belong.
+     */
+    async _refreshLoadedSpaces() {
+        await Promise.all(
+            Object.keys(this.state.spaceSessions).map((spaceId) =>
+                this._loadSpaceSessions(Number(spaceId)),
+            ),
+        );
+    }
+
     async _fetchSidebarSession(sessionId) {
         if (this.state.sessionsSearchMode || this._sessionFetchIds.has(sessionId)) {
             return;
@@ -789,17 +853,22 @@ export class AIChat extends Component {
                 'muk_ai.session',
                 [
                     ['id', '=', sessionId],
+                    ...(this.state.generalDomain ?? [['space_id', '=', false]]),
+                    '|',
                     ['user_id', '=', user.userId],
+                    ['share_user_ids', 'in', [user.userId]],
                 ],
-                ['id', 'name', 'state', 'create_date', 'space_id'],
+                SIDEBAR_SESSION_FIELDS,
                 { limit: 1 },
             );
-            if (
-                !session ||
-                seq !== this._loadSeq ||
-                this.state.sessionsSearchMode ||
-                this.state.sessions.some((s) => s.id === session.id)
-            ) {
+            if (seq !== this._loadSeq || this.state.sessionsSearchMode) {
+                return;
+            }
+            if (!session) {
+                await this._refreshLoadedSpaces();
+                return;
+            }
+            if (this.state.sessions.some((s) => s.id === session.id)) {
                 return;
             }
             const pos = this.state.sessions.findIndex(
@@ -842,6 +911,19 @@ export class AIChat extends Component {
             }
             return;
         }
+        const known = [
+            ...this.state.sessions,
+            ...Object.values(this.state.spaceSessions).flatMap(
+                (branch) => branch.sessions || [],
+            ),
+        ].find((s) => s.id === payload.session_id);
+        if (
+            'awaiting_user' in payload &&
+            Boolean(known?.awaiting_user) !== Boolean(payload.awaiting_user)
+        ) {
+            this._loadSessions();
+            this._refreshLoadedSpaces();
+        }
         const idx = this.state.sessions.findIndex((s) => s.id === payload.session_id);
         if (idx < 0) {
             this._fetchSidebarSession(payload.session_id);
@@ -849,6 +931,7 @@ export class AIChat extends Component {
         }
         const updated = { ...this.state.sessions[idx] };
         if (payload.state) updated.state = payload.state;
+        if ('awaiting_user' in payload) updated.awaiting_user = payload.awaiting_user;
         if (payload.name) updated.name = payload.name;
         this.state.sessions = [
             ...this.state.sessions.slice(0, idx),
@@ -857,7 +940,6 @@ export class AIChat extends Component {
         ];
         if (payload.session_id === this.session.state.sessionId) {
             if (payload.name) this.session.state.name = payload.name;
-            if (payload.state) this.session.state.status = payload.state;
             if (typeof payload.iteration_count === 'number') {
                 this.session.state.iterationCount = payload.iteration_count;
             }
@@ -872,6 +954,12 @@ export class AIChat extends Component {
             }
             if (typeof payload.context_window === 'number') {
                 this.session.state.contextWindow = payload.context_window;
+            }
+            if (typeof payload.total_cost === 'number') {
+                this.session.state.totalCost = payload.total_cost;
+            }
+            if (payload.turn_usage) {
+                this.session.state.turnUsage = payload.turn_usage;
             }
         }
     }
@@ -913,6 +1001,9 @@ export class AIChat extends Component {
     get renderedTurns() {
         return this.session.renderedTurns();
     }
+    turnRenderer(turn) {
+        return turnRendererFor(turn);
+    }
     renderMarkdown(text) {
         return this.session.renderMarkdown(text);
     }
@@ -923,14 +1014,7 @@ export class AIChat extends Component {
         return this.session.isToolExpanded(callId);
     }
     isToolHiddenForAsk(block, turn) {
-        if (block.result !== null && block.result !== undefined) {
-            return false;
-        }
-        const pending = this.session.state.pendingAsk;
-        if (pending && pending.call_id === block.callId) {
-            return true;
-        }
-        return turn.blocks.some((b) => b.type === 'ask' && b.callId === block.callId);
+        return isToolBlockHidden(block, turn, this.session.state.pendingAsk);
     }
     isToolStreaming(block) {
         if (block.result !== null && block.result !== undefined) {
@@ -947,22 +1031,6 @@ export class AIChat extends Component {
     get isCompact() {
         return false;
     }
-    get canSend() {
-        return this.isOwner && this.session.canSend();
-    }
-    get canAttach() {
-        return this.isOwner && this.session.canAttach();
-    }
-    get canStop() {
-        return this.isOwner && this.session.canStop();
-    }
-    get composerDisabled() {
-        return this.session.composerDisabled() || !this.isOwner;
-    }
-    get isOwner() {
-        const ownerId = this.session.state.ownerId;
-        return ownerId == null || ownerId === user.userId;
-    }
     get isQueueing() {
         return this.session.isQueueing();
     }
@@ -972,9 +1040,6 @@ export class AIChat extends Component {
      * touch keyboard has no Shift+Enter to offer.
      */
     get inputPlaceholder() {
-        if (!this.isOwner) {
-            return _t('Read only — you are not the owner of this session.');
-        }
         const narrow = typeof window !== 'undefined' && window.innerWidth < 768;
         return inputPlaceholder(
             this.session.state,
@@ -992,48 +1057,14 @@ export class AIChat extends Component {
     statusIcon(status) {
         return statusIcon(status);
     }
-    get resumeRelativeText() {
-        void this.state.resumeTick;
-        const relative = formatRelativeTime(this.session.state.resumeAt);
-        if (!relative) {
-            return '';
-        }
-        return _t('resumes in %s', relative);
-    }
-    get contextPercent() {
-        const window = this.session.state.contextWindow;
-        if (!window) {
-            return 0;
-        }
-        return Math.max(
-            0,
-            Math.min(
-                100,
-                Math.round((this.session.state.lastInputTokens / window) * 100),
-            ),
-        );
-    }
-    get contextClass() {
-        const pct = this.contextPercent;
-        if (pct >= 90) return 'mk_context_red';
-        if (pct >= 70) return 'mk_context_amber';
-        return 'mk_context_green';
-    }
-    get costPill() {
-        const cost = this.session.state.totalCost;
-        return { label: formatCost(cost), tooltip: costTooltip(cost) };
-    }
-    get contextTooltip() {
-        const tokens = this.session.state.lastInputTokens || 0;
-        const window = this.session.state.contextWindow || 0;
-        const fmt = new Intl.NumberFormat();
-        return _t('Context window: %(tokens)s / %(window)s tokens', {
-            tokens: fmt.format(tokens),
-            window: fmt.format(window),
-        });
-    }
     askArgsText(block) {
         return askArgsText(block);
+    }
+    isAskOpen(block) {
+        return !!this.state.askOpen[block.callId];
+    }
+    toggleAskOpen(callId) {
+        this.state.askOpen[callId] = !this.state.askOpen[callId];
     }
     askViewMode(block) {
         return askViewMode(block, this.state.askViews);
@@ -1057,7 +1088,20 @@ export class AIChat extends Component {
         return viewContextTooltip(this.session.state.viewContext);
     }
     get approvalPill() {
-        return approvalPill(this.session.state);
+        return this.session.state.sessionId
+            ? approvalPill(this.session.state)
+            : undefined;
+    }
+    get effortPill() {
+        return this.session.state.sessionId
+            ? effortPill(this.session.state) || undefined
+            : undefined;
+    }
+    get extraPills() {
+        return this.session.state.sessionId ? extraPills(this.session.state) : [];
+    }
+    onSelectPill(key, value) {
+        selectPill(key, this.session, value);
     }
 }
 

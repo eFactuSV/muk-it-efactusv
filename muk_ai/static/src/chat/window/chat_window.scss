@@ -18,10 +18,10 @@
     max-width: calc(100vw - 32px);
     height: var(--mk-window-height);
     background: var(--body-bg, #ffffff);
-    border: 1px solid var(--o-input-border-color, #e7e9ed);
-    border-bottom: 0;
     border-radius: 10px 10px 0 0;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
+    box-shadow:
+        0 0 0 1px rgba(0, 0, 0, 0.08),
+        0 10px 30px rgba(0, 0, 0, 0.15);
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -119,17 +119,16 @@
     background: var(--mk-bg-soft);
     border-bottom: 1px solid var(--mk-border);
     font-size: 0.72rem;
-    .mk_cost_chip {
-        display: inline-flex;
-        align-items: center;
-        padding: 3px 10px;
-        color: var(--mk-success);
-        background: rgba(40, 167, 69, 0.12);
-        font-weight: 500;
-        font-variant-numeric: tabular-nums;
-        i {
-            opacity: 0.9;
-            font-size: 0.7rem;
+    .mk_usage {
+        margin-left: auto;
+    }
+    // The band is already --mk-bg-soft, which is the neutral pill's own fill,
+    // and --mk-bg is only two shades off it: step down to the border tone so
+    // the chip actually reads against the band. (Dark redefines this again.)
+    .mk_session_pill {
+        background: var(--mk-border);
+        &:hover {
+            background: var(--mk-border-strong);
         }
     }
     .mk_ctx_chip {
@@ -205,11 +204,15 @@
         max-height: 140px;
         padding: 0.3rem 0;
     }
-    .mk_composer_row {
-        @include mk-composer-row-stacked;
-    }
-    .mk_send {
-        width: 30px;
-        height: 30px;
+    .mk_composer_readonly {
+        display: flex;
+        align-items: center;
+        gap: 0.4rem;
+        padding: 0.45rem 0.6rem;
+        border: 1px dashed var(--mk-border);
+        border-radius: 10px;
+        background: var(--mk-bg-soft);
+        color: var(--mk-text-muted);
+        font-size: 0.8rem;
     }
 }

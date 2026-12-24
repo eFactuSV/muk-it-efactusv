@@ -1,3 +1,5 @@
+import { isChatOpen } from '@muk_ai/chat/session/open_sessions';
+
 /**
  * Parse a client-action arguments payload into a plain object.
  * The bus carries arguments either as a JSON string or an object.
@@ -21,6 +23,25 @@ export function parseArguments(raw) {
     return {};
 }
 
+const running = new Map();
+
+/**
+ * Run a session's client actions one after the other, in the order the
+ * model called them: the tools of one batch work on the same page, and the
+ * session lock turns a concurrent post away.
+ * @param {number} sessionId the paused session
+ * @param {Function} task `async () => void` the action to run
+ * @returns {Promise} the action's outcome
+ */
+function inTurn(sessionId, task) {
+    const next = (running.get(sessionId) || Promise.resolve()).then(task);
+    running.set(
+        sessionId,
+        next.catch(() => {}),
+    );
+    return next;
+}
+
 /**
  * Build a `muk_ai.event` bus listener that executes client-tool actions.
  *
@@ -34,39 +55,35 @@ export function parseArguments(raw) {
  *
  * @param {object} spec the executor specification
  * @param {object} spec.orm the orm service
- * @param {object} spec.chatWindow the `muk_ai.chat_window` service
  * @param {Function} spec.contains `(name) => boolean` tool-name filter
  * @param {Function} spec.execute `async (name, args) => result` tool runner
  * @param {Function} [spec.defer] `() => ms` optional pre-run delay provider
  * @returns {Function} the bus event listener
  */
-export function makeClientToolListener({ orm, chatWindow, contains, execute, defer }) {
+export function makeClientToolListener({ orm, contains, execute, defer }) {
     const handled = new Set();
 
-    async function dispatch(sessionId, callId, name, rawArgs) {
+    async function run(sessionId, callId, name, rawArgs) {
+        const call = (method, args, kwargs) =>
+            orm.call('muk_ai.session', method, [sessionId, callId, ...args], kwargs);
         const args = parseArguments(rawArgs);
         if (args === null) {
-            await orm
-                .call('muk_ai.session', 'reject_client_action', [sessionId, callId], {
-                    reason: 'client received corrupt or truncated tool arguments',
-                })
-                .catch(() => {});
+            await call('reject_client_action', [], {
+                reason: 'client received corrupt or truncated tool arguments',
+            }).catch(() => {});
             return;
         }
         try {
-            const result = await execute(name, args);
-            await orm.call('muk_ai.session', 'submit_client_result', [
-                sessionId,
-                callId,
-                result,
-            ]);
+            await call('submit_client_result', [await execute(name, args)]);
         } catch (error) {
-            await orm
-                .call('muk_ai.session', 'reject_client_action', [sessionId, callId], {
-                    reason: String(error?.message || error || 'client tool failed'),
-                })
-                .catch(() => {});
+            await call('reject_client_action', [], {
+                reason: String(error?.message || error || 'client tool failed'),
+            }).catch(() => {});
         }
+    }
+
+    function dispatch(sessionId, callId, name, rawArgs) {
+        return inTurn(sessionId, () => run(sessionId, callId, name, rawArgs));
     }
 
     function dispatchOncePerBrowser(sessionId, callId, name, rawArgs) {
@@ -102,7 +119,7 @@ export function makeClientToolListener({ orm, chatWindow, contains, execute, def
         if (!contains(payload.name) || handled.has(payload.call_id)) {
             return;
         }
-        if (!(chatWindow.sessionIds || []).includes(event.session_id)) {
+        if (!isChatOpen(event.session_id)) {
             return;
         }
         handled.add(payload.call_id);

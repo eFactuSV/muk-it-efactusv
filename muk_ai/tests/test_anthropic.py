@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import json
 from collections.abc import Sequence
 from unittest.mock import MagicMock, patch
 
@@ -11,6 +12,8 @@ from odoo.tools import mute_logger
 
 from odoo.addons.muk_ai.providers.anthropic import AnthropicProvider
 from odoo.addons.muk_ai.tests.common import AITestCommon
+
+ADAPTIVE = {'type': 'adaptive', 'display': 'summarized'}
 
 
 class TestAiAnthropicProvider(AITestCommon):
@@ -60,7 +63,10 @@ class TestAiAnthropicProvider(AITestCommon):
         }
 
     def _capture_request_body(
-        self, model: str, reasoning_effort: str | None = None
+        self,
+        model: str,
+        reasoning_effort: str | None = None,
+        text_schema: dict | None = None,
     ) -> dict:
         """Run a minimal request against ``model`` and return the wire body."""
         captured = {}
@@ -76,6 +82,7 @@ class TestAiAnthropicProvider(AITestCommon):
                 ],
                 model=model,
                 reasoning_effort=reasoning_effort,
+                text_schema=text_schema,
             )
         return captured['body']
 
@@ -83,40 +90,36 @@ class TestAiAnthropicProvider(AITestCommon):
     # Tests
     # ----------------------------------------------------------
 
-    def test_adaptive_thinking_uses_reasoning_effort(self):
-        body = self._capture_request_body('claude-opus-4-8', 'low')
-        self.assertEqual(body['thinking'], {'type': 'adaptive'})
-        self.assertEqual(body['output_config'], {'effort': 'low'})
+    def test_thinking_models_think_adaptively_at_the_catalogued_effort(self):
+        for model, effort, sent in (
+            ('claude-opus-4-8', 'low', 'low'),
+            ('claude-opus-4-8', None, 'medium'),
+            ('claude-opus-4-8', 'minimal', 'low'),
+            ('claude-opus-4-8', 'xhigh', 'xhigh'),
+            ('claude-sonnet-4-6', 'high', 'high'),
+            ('claude-fable-5', 'low', 'low'),
+            ('claude-sonnet-5', 'low', 'low'),
+            ('claude-haiku-5-5', 'xhigh', 'xhigh'),
+        ):
+            with self.subTest(model=model, effort=effort):
+                body = self._capture_request_body(model, effort)
+                self.assertEqual(
+                    (body['thinking'], body['output_config']),
+                    (ADAPTIVE, {'effort': sent}),
+                )
 
-    def test_adaptive_thinking_defaults_to_medium(self):
-        body = self._capture_request_body('claude-opus-4-8')
-        self.assertEqual(body['output_config'], {'effort': 'medium'})
-
-    def test_legacy_thinking_low_effort_disables_thinking(self):
-        body = self._capture_request_body('claude-sonnet-4-6', 'low')
-        self.assertNotIn('thinking', body)
-
-    def test_legacy_thinking_budget_scales_with_effort(self):
-        default = self._capture_request_body('claude-sonnet-4-6')
-        self.assertEqual(default['thinking']['budget_tokens'], 1024)
-        high = self._capture_request_body('claude-sonnet-4-6', 'high')
-        self.assertEqual(high['thinking']['budget_tokens'], 4096)
-        maximum = self._capture_request_body('claude-sonnet-4-6', 'max')
-        self.assertEqual(maximum['thinking']['budget_tokens'], 16384)
-
-    def test_adaptive_thinking_maps_minimal_to_low(self):
-        body = self._capture_request_body('claude-opus-4-8', 'minimal')
-        self.assertEqual(body['output_config'], {'effort': 'low'})
-
-    def test_adaptive_thinking_passes_xhigh_natively(self):
-        body = self._capture_request_body('claude-opus-4-8', 'xhigh')
-        self.assertEqual(body['output_config'], {'effort': 'xhigh'})
-
-    def test_fable_and_sonnet_5_use_adaptive_thinking(self):
-        for model in ('claude-fable-5', 'claude-sonnet-5'):
-            body = self._capture_request_body(model, 'low')
-            self.assertEqual(body['thinking'], {'type': 'adaptive'})
-            self.assertEqual(body['output_config'], {'effort': 'low'})
+    def test_effort_and_a_response_schema_reach_the_models_that_take_them(self):
+        schema = {'name': 'answer', 'schema': {'type': 'object'}}
+        constrained = {'type': 'json_schema', 'schema': {'type': 'object'}}
+        for model, output in (
+            ('claude-opus-4-8', {'effort': 'medium', 'format': constrained}),
+            ('claude-haiku-5-5', {'effort': 'medium', 'format': constrained}),
+            ('claude-haiku-4-5', {'format': constrained}),
+            ('open-model', None),
+        ):
+            with self.subTest(model=model):
+                body = self._capture_request_body(model, text_schema=schema)
+                self.assertEqual(body.get('output_config'), output)
 
     @mute_logger('odoo.addons.muk_ai.providers.base')
     def test_rejected_effort_keeps_thinking(self):
@@ -332,6 +335,7 @@ class TestAiAnthropicProvider(AITestCommon):
         self.assertIn('partial answer', result['text'])
         self.assertIn('Max Tokens', result['text'])
         self.assertEqual(result['usage']['output_tokens'], 2)
+        self.assertTrue(result['usage']['truncated'])
 
     def test_anthropic_stream_max_tokens_stop_appends_truncation_notice(self):
         sse = [
@@ -361,6 +365,47 @@ class TestAiAnthropicProvider(AITestCommon):
         self.assertEqual(result['usage']['output_tokens'], 4096)
         text_deltas = [p['delta'] for (k, p) in deltas if k == 'text']
         self.assertTrue(any('Max Tokens' in d for d in text_deltas))
+
+    def test_anthropic_call_cut_at_the_token_cap_asks_for_smaller_calls(self):
+        for stop, error in (
+            ('max_tokens', 'output token limit'),
+            ('tool_use', 'Malformed JSON'),
+        ):
+            events = [
+                {'type': 'message_start', 'message': {'usage': {'input_tokens': 7}}},
+                {
+                    'type': 'content_block_start',
+                    'index': 0,
+                    'content_block': {'type': 'tool_use', 'id': 'c1', 'name': 'w'},
+                },
+                {
+                    'type': 'content_block_delta',
+                    'index': 0,
+                    'delta': {
+                        'type': 'input_json_delta',
+                        'partial_json': '{"html": "<',
+                    },
+                },
+                {
+                    'type': 'message_delta',
+                    'delta': {'stop_reason': stop},
+                    'usage': {'output_tokens': 4096},
+                },
+                {'type': 'message_stop'},
+            ]
+            sse = [f'data: {json.dumps(event)}' for event in events]
+            response = MagicMock()
+            response.iter_lines.return_value = iter(sse)
+            response.raise_for_status.return_value = None
+            with (
+                self.subTest(stop=stop),
+                patch.object(requests.Session, 'post', return_value=response),
+            ):
+                result = self.provider._request_responses(
+                    inputs=[], on_delta=lambda kind, payload: None
+                )
+                self.assertIn(error, result['tool_calls'][0]['_parse_error'])
+                self.assertNotIn('Max Tokens', result['text'])
 
     def test_anthropic_injects_web_search_tool(self):
         captured = {}
@@ -393,20 +438,6 @@ class TestAiAnthropicProvider(AITestCommon):
         tools = captured['body'].get('tools') or []
         types = [t.get('type') for t in tools]
         self.assertIn('code_execution_20250825', types)
-
-    def test_anthropic_ignores_image_generation_flag(self):
-        captured = {}
-
-        def fake_post(url, **kwargs):
-            captured['body'] = kwargs.get('json')
-            return self._mock_http_response(self._anthropic_body('ok'))
-
-        with patch.object(requests.Session, 'post', side_effect=fake_post):
-            self.provider._request_responses(
-                inputs=[],
-                enable_image_generation=True,
-            )
-        self.assertNotIn('tools', captured['body'])
 
     def test_anthropic_usage_remaps_cache_tokens(self):
         body = self._anthropic_body('ok')
@@ -493,3 +524,304 @@ class TestAiAnthropicProvider(AITestCommon):
 
         with patch.object(requests.Session, 'post', side_effect=fake_post):
             self.assertTrue(self.provider._get_client().test_connection())
+
+    def test_thinking_is_carried_as_provider_state_not_as_content(self):
+        body = self._anthropic_body('answer')
+        body['content'].insert(
+            0,
+            {'type': 'thinking', 'thinking': 'let me think', 'signature': 'sig-1'},
+        )
+        with patch.object(
+            requests.Session, 'post', return_value=self._mock_http_response(body)
+        ):
+            result = self.provider._request_responses(inputs=[])
+        carry = result['carry_inputs'][0]
+        self.assertEqual(carry['content'], [{'type': 'output_text', 'text': 'answer'}])
+        self.assertEqual(
+            carry['provider_state']['anthropic']['blocks'],
+            [
+                {'type': 'thinking', 'thinking': 'let me think', 'signature': 'sig-1'},
+                {'type': 'text', 'text': 'answer'},
+            ],
+        )
+
+    def test_thinking_and_server_tool_blocks_keep_their_order(self):
+        body = self._anthropic_body('answer')
+        body['content'] = [
+            {'type': 'thinking', 'thinking': 'first', 'signature': 'sig-1'},
+            {'type': 'server_tool_use', 'id': 'srv_1', 'name': 'web_search'},
+            {'type': 'web_search_tool_result', 'tool_use_id': 'srv_1'},
+            {'type': 'redacted_thinking', 'data': 'opaque'},
+            {'type': 'thinking', 'thinking': 'second', 'signature': 'sig-2'},
+            *body['content'],
+        ]
+        with patch.object(
+            requests.Session, 'post', return_value=self._mock_http_response(body)
+        ):
+            result = self.provider._request_responses(inputs=[])
+        carried = result['carry_inputs'][0]['provider_state']['anthropic']['blocks']
+        self.assertEqual(
+            [block['type'] for block in carried],
+            [
+                'thinking',
+                'server_tool_use',
+                'web_search_tool_result',
+                'redacted_thinking',
+                'thinking',
+                'text',
+            ],
+        )
+
+    def test_only_signed_thinking_is_replayed(self):
+        for thinking, signature, replayed in (
+            ('unsigned', '', []),
+            ('', 'sig-1', [{'type': 'thinking', 'thinking': '', 'signature': 'sig-1'}]),
+        ):
+            with self.subTest(signature=signature):
+                body = self._anthropic_body('answer')
+                body['content'].insert(
+                    0,
+                    {'type': 'thinking', 'thinking': thinking, 'signature': signature},
+                )
+                with patch.object(
+                    requests.Session,
+                    'post',
+                    return_value=self._mock_http_response(body),
+                ):
+                    result = self.provider._request_responses(inputs=[])
+                blocks = (
+                    result['carry_inputs'][0]
+                    .get('provider_state', {})
+                    .get('anthropic', {})
+                    .get('blocks', [])
+                )
+                self.assertEqual(
+                    [block for block in blocks if block['type'] == 'thinking'],
+                    replayed,
+                )
+
+    def test_a_thinking_only_turn_still_carries_its_signature(self):
+        body = self._anthropic_body('', tool_uses=[('toolu_1', 'do_x', {'a': 1})])
+        body['content'].insert(
+            0, {'type': 'thinking', 'thinking': 'plan', 'signature': 'sig-1'}
+        )
+        with patch.object(
+            requests.Session, 'post', return_value=self._mock_http_response(body)
+        ):
+            result = self.provider._request_responses(inputs=[])
+        carry = result['carry_inputs'][0]
+        self.assertEqual(carry['content'], [])
+        self.assertEqual(
+            carry['provider_state']['anthropic']['blocks'][0]['signature'],
+            'sig-1',
+        )
+        self.assertEqual(result['carry_inputs'][1]['type'], 'function_call')
+
+    def test_streamed_thinking_is_carried_once_its_signature_arrives(self):
+        sse = [
+            'data: {"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":""}}',
+            '',
+            'data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"step"}}',
+            '',
+            'data: {"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"sig-1"}}',
+            '',
+            'data: {"type":"content_block_start","index":1,"content_block":{"type":"server_tool_use","id":"srv_1","name":"web_search","input":{}}}',
+            '',
+            'data: {"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\\"query\\": \\"x\\"}"}}',
+            '',
+            'data: {"type":"content_block_start","index":2,"content_block":{"type":"web_search_tool_result","tool_use_id":"srv_1"}}',
+            '',
+            'data: {"type":"content_block_start","index":3,"content_block":{"type":"redacted_thinking","data":"opaque"}}',
+            '',
+            'data: {"type":"content_block_start","index":4,"content_block":{"type":"text","text":""}}',
+            '',
+            'data: {"type":"content_block_delta","index":4,"delta":{"type":"text_delta","text":"answer"}}',
+            '',
+            'data: {"type":"message_stop"}',
+            '',
+        ]
+        response = MagicMock()
+        response.iter_lines.return_value = iter(sse)
+        response.raise_for_status.return_value = None
+        deltas = []
+        with patch.object(requests.Session, 'post', return_value=response):
+            result = self.provider._request_responses(
+                inputs=[],
+                on_delta=lambda kind, payload: deltas.append((kind, payload)),
+            )
+        carry = result['carry_inputs'][0]
+        self.assertEqual(carry['content'], [{'type': 'output_text', 'text': 'answer'}])
+        self.assertEqual(
+            carry['provider_state']['anthropic']['blocks'],
+            [
+                {'type': 'thinking', 'thinking': 'step', 'signature': 'sig-1'},
+                {
+                    'type': 'server_tool_use',
+                    'id': 'srv_1',
+                    'name': 'web_search',
+                    'input': {'query': 'x'},
+                },
+                {'type': 'web_search_tool_result', 'tool_use_id': 'srv_1'},
+                {'type': 'redacted_thinking', 'data': 'opaque'},
+                {'type': 'text', 'text': 'answer'},
+            ],
+        )
+        self.assertEqual([p['delta'] for k, p in deltas if k == 'reasoning'], ['step'])
+
+    def _stream_events(self, events: list[dict]) -> tuple[dict, list]:
+        """Stream ``events`` through the provider and return the result and deltas."""
+        response = MagicMock()
+        response.iter_lines.return_value = iter(
+            [f'data: {json.dumps(event)}' for event in events]
+        )
+        response.raise_for_status.return_value = None
+        deltas = []
+        with patch.object(requests.Session, 'post', return_value=response):
+            result = self.provider._request_responses(
+                inputs=[],
+                on_delta=lambda kind, payload: deltas.append((kind, payload)),
+            )
+        return result, deltas
+
+    def _block_events(self, index: int, block: dict, *deltas: dict) -> list[dict]:
+        """Return the stream events of one content block."""
+        return [
+            {'type': 'content_block_start', 'index': index, 'content_block': block},
+            *(
+                {'type': 'content_block_delta', 'index': index, 'delta': delta}
+                for delta in deltas
+            ),
+            {'type': 'content_block_stop', 'index': index},
+        ]
+
+    def _end_events(self, stop: str = 'end_turn') -> list[dict]:
+        """Return the stream events that close a message."""
+        return [
+            {'type': 'message_delta', 'delta': {'stop_reason': stop}},
+            {'type': 'message_stop'},
+        ]
+
+    def test_a_server_tool_call_without_its_result_is_not_replayed(self):
+        result, _deltas = self._stream_events(
+            [
+                *self._block_events(
+                    0,
+                    {'type': 'server_tool_use', 'id': 'srv_1', 'name': 'web_search'},
+                    {'type': 'input_json_delta', 'partial_json': '{"query": "x"}'},
+                ),
+                *self._block_events(
+                    1,
+                    {'type': 'tool_use', 'id': 'toolu_1', 'name': 'do_x'},
+                    {'type': 'input_json_delta', 'partial_json': '{}'},
+                ),
+                *self._end_events('tool_use'),
+            ]
+        )
+        self.assertEqual(
+            result['carry_inputs'],
+            [
+                {
+                    'type': 'function_call',
+                    'name': 'do_x',
+                    'arguments': '{}',
+                    'call_id': 'toolu_1',
+                }
+            ],
+        )
+
+    def test_the_sandbox_gets_the_chat_files_and_hands_back_its_own(self):
+        attached = {
+            'type': 'muk_ai_attachment',
+            'attachment_id': 7,
+            'filename': 'list.csv',
+            'mimetype': 'text/csv',
+            'strategy': 'inline_text',
+            'inline_text': 'a,b',
+            'data_b64': 'YSxi',
+        }
+        made = {
+            'type': 'bash_code_execution_tool_result',
+            'tool_use_id': 'srv_1',
+            'content': {
+                'type': 'bash_code_execution_result',
+                'content': [{'type': 'bash_code_execution_output', 'file_id': 'out'}],
+            },
+        }
+        refused = self._mock_http_response({}, status_code=404)
+        refused.raise_for_status.side_effect = requests.HTTPError('gone')
+        for label, uploaded in (
+            ('uploaded', self._mock_http_response({'id': 'up'})),
+            ('upload refused', refused),
+        ):
+            stream = MagicMock()
+            stream.iter_lines.return_value = iter(
+                f'data: {json.dumps(event)}'
+                for event in [
+                    *self._block_events(
+                        0, {'type': 'server_tool_use', 'id': 'srv_1', 'name': 'x'}
+                    ),
+                    *self._block_events(1, made),
+                    *self._end_events(),
+                ]
+            )
+            content = self._mock_http_response({})
+            content.content = b'a;b'
+            with (
+                self.subTest(upload=label),
+                patch.object(
+                    requests.Session, 'post', side_effect=[uploaded, stream]
+                ) as posted,
+                patch.object(
+                    requests.Session,
+                    'get',
+                    side_effect=[
+                        self._mock_http_response({'filename': 'clean.csv'}),
+                        content,
+                    ],
+                ),
+                patch.object(requests.Session, 'delete') as deleted,
+            ):
+                result = self.provider._request_responses(
+                    inputs=[{'role': 'user', 'content': [attached]}],
+                    enable_code_interpreter=True,
+                    on_delta=lambda kind, payload: None,
+                )
+            self.assertEqual(result['text'], '[clean.csv](data:text/csv;base64,YTti)')
+            self.assertEqual(
+                posted.call_args_list[1].kwargs['json']['messages'][-1]['content'][-1][
+                    'type'
+                ],
+                'container_upload' if label == 'uploaded' else 'text',
+            )
+            self.assertEqual(
+                [call.args[0].rsplit('/', 1)[-1] for call in deleted.call_args_list],
+                ['out', 'up'] if label == 'uploaded' else ['out'],
+            )
+
+    def test_text_after_a_server_tool_starts_a_new_paragraph(self):
+        text = {'type': 'text', 'text': ''}
+        result, deltas = self._stream_events(
+            [
+                *self._block_events(
+                    0, text, {'type': 'text_delta', 'text': 'Searching now.'}
+                ),
+                *self._block_events(
+                    1,
+                    {'type': 'server_tool_use', 'id': 'srv_1', 'name': 'web_search'},
+                    {'type': 'input_json_delta', 'partial_json': '{"query": "x"}'},
+                ),
+                *self._block_events(
+                    2, {'type': 'web_search_tool_result', 'tool_use_id': 'srv_1'}
+                ),
+                *self._block_events(3, text, {'type': 'text_delta', 'text': 'Summary'}),
+                *self._block_events(
+                    4, text, {'type': 'text_delta', 'text': ' with a citation.'}
+                ),
+                *self._end_events(),
+            ]
+        )
+        expected = 'Searching now.\n\nSummary with a citation.'
+        self.assertEqual(result['text'], expected)
+        self.assertEqual(
+            ''.join(data['delta'] for kind, data in deltas if kind == 'text'), expected
+        )

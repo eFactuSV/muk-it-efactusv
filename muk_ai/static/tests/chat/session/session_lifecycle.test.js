@@ -1,7 +1,12 @@
 import { describe, expect, test } from '@odoo/hoot';
 import { Deferred } from '@odoo/hoot-mock';
 import { Component, xml } from '@odoo/owl';
-import { mockService, mountWithCleanup, onRpc } from '@web/../tests/web_test_helpers';
+import {
+    mockService,
+    mountWithCleanup,
+    onRpc,
+    serverState,
+} from '@web/../tests/web_test_helpers';
 import { defineMailModels } from '@mail/../tests/mail_test_helpers';
 
 import { useAiSession } from '@muk_ai/chat/session/use_ai_session';
@@ -27,7 +32,7 @@ const SESSION_RECORD = {
     last_input_tokens: 4,
     context_window: 8000,
     total_cost: 0.5,
-    user_id: [4, 'Owner'],
+    user_id: [serverState.userId, 'Owner'],
     agent_id: [3, 'Helper'],
     override_approval_mode: false,
     effective_approval_mode: 'ask',
@@ -97,7 +102,7 @@ test('loading a null session id wipes every trace of the previous one', async ()
     expect(session.state.loading).toBe(false);
 });
 
-test('a failing read surfaces the error and leaves no half-loaded session', async () => {
+test('a failing read leaves no half-loaded session and claims no share', async () => {
     makeBusMock();
     onRpc('muk_ai.session', 'read', () => {
         throw new Error('record gone');
@@ -105,10 +110,12 @@ test('a failing read surfaces the error and leaves no half-loaded session', asyn
     const session = await mountSession();
     const result = await session.load(7);
     expect(result).toBe(null);
-    expect(session.state.sessionId).toBe(7);
+    expect(session.state.sessionId).toBe(null);
+    expect(session.state.readonly).toBe(false);
+    expect(session.state.ownerName).toBe('');
+    expect(session.canWrite()).toBe(true);
     expect(session.state.events).toEqual([]);
     expect(session.state.loading).toBe(false);
-    expect(session.state.error).toMatch(/record gone/);
 });
 
 test('a superseded load never overwrites the session the user switched to', async () => {

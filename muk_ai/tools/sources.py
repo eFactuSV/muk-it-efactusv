@@ -6,10 +6,8 @@ from urllib.parse import urlparse
 
 SourceExtractor = Callable[[dict, object], list[dict]]
 
-# A single record read (``search_read`` scanning a domain, or ``read_records``
-# with a long id list) can return hundreds of rows; cap how many become citable
-# sources per call so one call cannot flood the sources rail.
 MAX_RECORD_SOURCES_PER_CALL = 20
+MAX_WEB_SEARCH_SOURCES_PER_CALL = 10
 
 UNSET_MODULE_ICON = '/base/static/description/icon.png'
 
@@ -54,7 +52,7 @@ def extract_sources(name: str, arguments: dict | None, result: object) -> list[d
             return []
     try:
         return extractor(arguments or {}, result) or []
-    except Exception:  # noqa: BLE001 — sources are best-effort, never fatal
+    except Exception:
         return []
 
 
@@ -63,25 +61,53 @@ def extract_sources(name: str, arguments: dict | None, result: object) -> list[d
 # ----------------------------------------------------------
 
 
-@source_extractor('web_fetch')
-def _web_fetch_sources(arguments: dict, result: object) -> list[dict]:
-    """Turn a ``web_fetch`` descriptor into a single web source (sans content)."""
-    if not isinstance(result, dict) or result.get('error'):
-        return []
-    if not (url := result.get('url')):
-        return []
+def web_domain(url: str) -> str:
+    """Return the host of ``url`` without a leading ``www.``, '' when it has none."""
     domain = urlparse(url).hostname or ''
-    domain = domain[4:] if domain.startswith('www.') else domain
+    return domain[4:] if domain.startswith('www.') else domain
+
+
+def _web_source(url: str, title: str | None, icon: str | None) -> dict:
+    """Build a web source descriptor keyed by URL, so a page cited twice merges."""
+    domain = web_domain(url)
     source = {
         'id': f'web:{url}',
         'type': 'web',
         'url': url,
-        'title': result.get('title') or domain or url,
+        'title': title or domain or url,
         'domain': domain,
     }
-    if icon := result.get('icon'):
+    if icon:
         source['icon'] = icon
-    return [source]
+    return source
+
+
+@source_extractor('web_fetch')
+def _web_fetch_sources(arguments: dict, result: object) -> list[dict]:
+    """Turn a ``web_fetch`` descriptor into a single web source (sans content)."""
+    if isinstance(result, list):
+        result = json.loads(result[0]['text'])
+    if not isinstance(result, dict) or result.get('error'):
+        return []
+    if not (url := result.get('url')):
+        return []
+    return [_web_source(url, result.get('title'), result.get('icon'))]
+
+
+@source_extractor('web_search')
+def _web_search_sources(arguments: dict, result: object) -> list[dict]:
+    """Turn ``web_search`` hits into capped web sources sharing ``web_fetch``'s ids."""
+    if not isinstance(result, dict) or result.get('error'):
+        return []
+    hits = [
+        hit
+        for hit in result.get('results') or []
+        if isinstance(hit, dict) and hit.get('url')
+    ]
+    return [
+        _web_source(hit['url'], hit.get('title'), hit.get('icon'))
+        for hit in hits[:MAX_WEB_SEARCH_SOURCES_PER_CALL]
+    ]
 
 
 def _record_source(model: str, row: object) -> dict | None:

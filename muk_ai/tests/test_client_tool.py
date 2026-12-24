@@ -141,6 +141,15 @@ class TestClientToolSeam(AITestCommon):
         """Return all persisted events for the session."""
         return session.fetch_events(limit=500)['events']
 
+    def _result_event(self, session: models.Model, call_id: str) -> dict:
+        """Return the result the tool result event of a call records."""
+        [event] = [
+            event
+            for event in self._events(session)
+            if event.get('kind') == 'tool_result' and event.get('call_id') == call_id
+        ]
+        return event['result']
+
     def _outputs_for(self, session: models.Model, call_id: str) -> list:
         """Return the conversation tool outputs recorded for the call id."""
         return [
@@ -158,7 +167,7 @@ class TestClientToolSeam(AITestCommon):
     def test_default_is_client_tool_reads_meta(self):
         session = self._new_session('meta')
         catalog = [
-            {'name': 'browser_click', '_meta': {'execute': 'client'}},
+            {'name': 'page_click', '_meta': {'execute': 'client'}},
             {'name': 'search_count', '_meta': {'execute': 'server'}},
             {'name': 'open_view'},
         ]
@@ -168,7 +177,7 @@ class TestClientToolSeam(AITestCommon):
             autospec=True,
             return_value=catalog,
         ):
-            self.assertTrue(session._is_client_tool('browser_click'))
+            self.assertTrue(session._is_client_tool('page_click'))
             self.assertFalse(session._is_client_tool('search_count'))
             self.assertFalse(session._is_client_tool('open_view'))
             self.assertFalse(session._is_client_tool('unknown'))
@@ -181,7 +190,7 @@ class TestClientToolSeam(AITestCommon):
         """Patch the registry catalog with tools of every client kind."""
         catalog = [
             {
-                'name': 'browser_click',
+                'name': 'page_click',
                 '_meta': {'execute': 'client', 'client': 'browser'},
             },
             {
@@ -208,10 +217,7 @@ class TestClientToolSeam(AITestCommon):
         session = self._new_session('kind-lookup')
         with self._kind_catalog():
             self.assertEqual(session._tool_client_kind('adjust_search'), 'webclient')
-            # the kind is a static registration property: it resolves even for
-            # tools whose kind is currently unavailable (routing must not
-            # depend on visibility, e.g. on the approval-resume path)
-            self.assertEqual(session._tool_client_kind('browser_click'), 'browser')
+            self.assertEqual(session._tool_client_kind('page_click'), 'browser')
             self.assertIsNone(session._tool_client_kind('search_count'))
             self.assertIsNone(session._tool_client_kind('bare_client'))
             self.assertIsNone(session._tool_client_kind('unknown'))
@@ -221,7 +227,7 @@ class TestClientToolSeam(AITestCommon):
         with self._kind_catalog():
             essential = session._get_essential_tool_names()
         self.assertIn('adjust_search', essential)
-        self.assertNotIn('browser_click', essential)
+        self.assertNotIn('page_click', essential)
         self.assertNotIn('bare_client', essential)
 
     def test_adjust_search_registered_as_webclient_tool(self):
@@ -244,7 +250,7 @@ class TestClientToolSeam(AITestCommon):
         session = self._new_session('pause')
         provider = self._script_provider(
             [
-                self._tool_payload('browser_click', {'ref': 'e1'}, 'c0'),
+                self._tool_payload('page_click', {'ref': 'e1'}, 'c0'),
                 self._text_payload('Clicked it.'),
             ]
         )
@@ -252,14 +258,14 @@ class TestClientToolSeam(AITestCommon):
         with (
             provider,
             self._track_execute(executed),
-            self._as_client_tool('browser_click'),
+            self._as_client_tool('page_click'),
         ):
             snapshot = session.start('Click the button.')
         self.assertEqual(snapshot['state'], 'waiting')
         self.assertEqual(snapshot['pending_ask']['kind'], 'client_action')
         self.assertEqual(snapshot['pending_ask']['call_id'], 'c0')
-        self.assertEqual(snapshot['pending_ask']['name'], 'browser_click')
-        self.assertNotIn('browser_click', executed)
+        self.assertEqual(snapshot['pending_ask']['name'], 'page_click')
+        self.assertNotIn('page_click', executed)
         self.assertEqual(self._outputs_for(session, 'c0'), [])
         kinds = [e.get('kind') for e in self._events(session)]
         self.assertIn('client_action', kinds)
@@ -272,16 +278,33 @@ class TestClientToolSeam(AITestCommon):
         session = self._new_session('submit')
         provider = self._script_provider(
             [
-                self._tool_payload('browser_click', {'ref': 'e1'}, 'c0'),
+                self._tool_payload('page_click', {'ref': 'e1'}, 'c0'),
                 self._text_payload('Done clicking.'),
             ]
         )
-        with provider, self._as_client_tool('browser_click'):
+        bus = type(self.env['bus.bus'])
+        finishing = patch.object(
+            type(session), '_try_session_lock', side_effect=[False, True]
+        )
+        with (
+            provider,
+            self._as_client_tool('page_click'),
+            patch.object(bus, '_sendone', autospec=True) as sendone,
+        ):
             session.start('Click the button.')
-            snapshot = session.submit_client_result('c0', {'ok': True})
+            with finishing:
+                snapshot = session.submit_client_result('c0', {'ok': True})
         self.assertEqual(snapshot['state'], 'done')
         self.assertIsNone(snapshot['pending_ask'])
         self.assertEqual(snapshot['last_text'], 'Done clicking.')
+        self.assertEqual(
+            [
+                call.args[3]['state']
+                for call in sendone.call_args_list
+                if call.args[2] == 'muk_ai.session_notification'
+            ],
+            ['done'],
+        )
         outputs = self._outputs_for(session, 'c0')
         self.assertEqual(len(outputs), 1)
         self.assertEqual(json.loads(outputs[0]['output']), {'ok': True})
@@ -292,11 +315,11 @@ class TestClientToolSeam(AITestCommon):
         session = self._new_session('reject')
         provider = self._script_provider(
             [
-                self._tool_payload('browser_click', {'ref': 'e1'}, 'c0'),
+                self._tool_payload('page_click', {'ref': 'e1'}, 'c0'),
                 self._text_payload('Aborted.'),
             ]
         )
-        with provider, self._as_client_tool('browser_click'):
+        with provider, self._as_client_tool('page_click'):
             session.start('Click the button.')
             snapshot = session.reject_client_action('c0', 'user said no')
         self.assertEqual(snapshot['state'], 'done')
@@ -320,11 +343,11 @@ class TestClientToolSeam(AITestCommon):
         session = self._new_session('mismatch')
         provider = self._script_provider(
             [
-                self._tool_payload('browser_click', {'ref': 'e1'}, 'c0'),
+                self._tool_payload('page_click', {'ref': 'e1'}, 'c0'),
                 self._text_payload('Done.'),
             ]
         )
-        with provider, self._as_client_tool('browser_click'):
+        with provider, self._as_client_tool('page_click'):
             session.start('Click the button.')
             with self.assertRaises(UserError):
                 session.submit_client_result('wrong', {'ok': True})
@@ -339,15 +362,15 @@ class TestClientToolSeam(AITestCommon):
             [
                 self._tools_payload(
                     [
-                        ('browser_click', {'ref': 'e1'}, 'c0'),
-                        ('browser_click', {'ref': 'e2'}, 'c1'),
-                        ('browser_click', {'ref': 'e3'}, 'c2'),
+                        ('page_click', {'ref': 'e1'}, 'c0'),
+                        ('page_click', {'ref': 'e2'}, 'c1'),
+                        ('page_click', {'ref': 'e3'}, 'c2'),
                     ]
                 ),
                 self._text_payload('All clicked.'),
             ]
         )
-        with provider, self._as_client_tool('browser_click'):
+        with provider, self._as_client_tool('page_click'):
             snapshot = session.start('Click all three buttons.')
         self.assertEqual(snapshot['state'], 'waiting')
         pending = snapshot['pending_ask']
@@ -366,14 +389,14 @@ class TestClientToolSeam(AITestCommon):
             [
                 self._tools_payload(
                     [
-                        ('browser_click', {'ref': 'e1'}, 'c0'),
-                        ('browser_click', {'ref': 'e2'}, 'c1'),
+                        ('page_click', {'ref': 'e1'}, 'c0'),
+                        ('page_click', {'ref': 'e2'}, 'c1'),
                     ]
                 ),
                 self._text_payload('Both clicked.'),
             ]
         )
-        with provider, self._as_client_tool('browser_click'):
+        with provider, self._as_client_tool('page_click'):
             session.start('Click both buttons.')
             snapshot = session.submit_client_result('c0', {'ok': True})
         self.assertEqual(snapshot['state'], 'waiting')
@@ -390,14 +413,14 @@ class TestClientToolSeam(AITestCommon):
             [
                 self._tools_payload(
                     [
-                        ('browser_click', {'ref': 'e1'}, 'c0'),
-                        ('browser_click', {'ref': 'e2'}, 'c1'),
+                        ('page_click', {'ref': 'e1'}, 'c0'),
+                        ('page_click', {'ref': 'e2'}, 'c1'),
                     ]
                 ),
                 self._text_payload('Both clicked.'),
             ]
         )
-        with provider, self._as_client_tool('browser_click'):
+        with provider, self._as_client_tool('page_click'):
             session.start('Click both buttons.')
             session.submit_client_result('c1', {'ok': 2})
             snapshot = session.submit_client_result('c0', {'ok': 1})
@@ -420,14 +443,14 @@ class TestClientToolSeam(AITestCommon):
             [
                 self._tools_payload(
                     [
-                        ('browser_click', {'ref': 'e1'}, 'c0'),
-                        ('browser_click', {'ref': 'e2'}, 'c1'),
+                        ('page_click', {'ref': 'e1'}, 'c0'),
+                        ('page_click', {'ref': 'e2'}, 'c1'),
                     ]
                 ),
                 self._text_payload('Aborted.'),
             ]
         )
-        with provider, self._as_client_tool('browser_click'):
+        with provider, self._as_client_tool('page_click'):
             session.start('Click both buttons.')
             snapshot = session.reject_client_action(reason='client gone')
         self.assertEqual(snapshot['state'], 'done')
@@ -443,14 +466,14 @@ class TestClientToolSeam(AITestCommon):
             [
                 self._tools_payload(
                     [
-                        ('browser_click', {'ref': 'e1'}, 'c0'),
-                        ('browser_click', {'ref': 'e2'}, 'c1'),
+                        ('page_click', {'ref': 'e1'}, 'c0'),
+                        ('page_click', {'ref': 'e2'}, 'c1'),
                     ]
                 ),
                 self._text_payload('Partly done.'),
             ]
         )
-        with provider, self._as_client_tool('browser_click'):
+        with provider, self._as_client_tool('page_click'):
             session.start('Click both buttons.')
             snapshot = session.reject_client_action('c0', 'element missing')
             self.assertEqual(snapshot['state'], 'waiting')
@@ -467,7 +490,7 @@ class TestClientToolSeam(AITestCommon):
             [
                 self._tools_payload(
                     [
-                        ('browser_click', {'ref': 'e1'}, 'c0'),
+                        ('page_click', {'ref': 'e1'}, 'c0'),
                         ('search_count', {'model': 'res.partner'}, 'c1'),
                     ]
                 ),
@@ -478,7 +501,7 @@ class TestClientToolSeam(AITestCommon):
         with (
             provider,
             self._track_execute(executed),
-            self._as_client_tool('browser_click'),
+            self._as_client_tool('page_click'),
         ):
             snapshot = session.start('Click, then count.')
         self.assertEqual(snapshot['state'], 'waiting')
@@ -492,6 +515,7 @@ class TestClientToolSeam(AITestCommon):
         self.assertIn(
             'client action pending', json.loads(outputs[0]['output'])['error']
         )
+        self.assertEqual(self._result_event(session, 'c1'), {'skipped': True})
 
     def test_client_tool_after_terminating_is_skipped(self):
         session = self._new_session('terminating')
@@ -500,7 +524,7 @@ class TestClientToolSeam(AITestCommon):
                 self._tools_payload(
                     [
                         ('open_view', {'model': 'res.partner'}, 'c0'),
-                        ('browser_click', {'ref': 'e1'}, 'c1'),
+                        ('page_click', {'ref': 'e1'}, 'c1'),
                     ]
                 ),
                 self._text_payload('Opened the view.'),
@@ -510,7 +534,7 @@ class TestClientToolSeam(AITestCommon):
         with (
             provider,
             self._track_execute(executed),
-            self._as_client_tool('browser_click'),
+            self._as_client_tool('page_click'),
         ):
             snapshot = session.start('Open the view, then click.')
         self.assertNotEqual(snapshot['state'], 'waiting')
@@ -526,14 +550,14 @@ class TestClientToolSeam(AITestCommon):
             [
                 self._tools_payload(
                     [
-                        ('browser_click', {'ref': 'e1'}, 'c0'),
-                        ('browser_click', {'ref': 'e2'}, 'c1'),
+                        ('page_click', {'ref': 'e1'}, 'c0'),
+                        ('page_click', {'ref': 'e2'}, 'c1'),
                     ]
                 ),
                 self._text_payload('Never reached.'),
             ]
         )
-        with provider, self._as_client_tool('browser_click'):
+        with provider, self._as_client_tool('page_click'):
             session.start('Click both buttons.')
             session.submit_client_result('c0', {'ok': True})
             session.action_stop()
@@ -549,11 +573,11 @@ class TestClientToolSeam(AITestCommon):
         session = self._new_session('queue')
         provider = self._script_provider(
             [
-                self._tool_payload('browser_click', {'ref': 'e1'}, 'c0'),
+                self._tool_payload('page_click', {'ref': 'e1'}, 'c0'),
                 self._text_payload('Clicked.'),
             ]
         )
-        with provider, self._as_client_tool('browser_click'):
+        with provider, self._as_client_tool('page_click'):
             session.start('Click the button.')
             snapshot = session.send_message('Also check the totals.')
         self.assertEqual(snapshot['state'], 'waiting')
@@ -566,7 +590,7 @@ class TestClientToolSeam(AITestCommon):
             [
                 self._tools_payload(
                     [
-                        ('browser_click', {'ref': 'e1'}, 'c0'),
+                        ('page_click', {'ref': 'e1'}, 'c0'),
                         ('browser_gated', {'ref': 'e2'}, 'c1'),
                     ]
                 ),
@@ -584,7 +608,7 @@ class TestClientToolSeam(AITestCommon):
         with (
             provider,
             deferral,
-            self._as_client_tool('browser_click', 'browser_gated'),
+            self._as_client_tool('page_click', 'browser_gated'),
         ):
             snapshot = session.start('Click, then do the gated thing.')
         self.assertEqual(snapshot['state'], 'waiting')
@@ -592,10 +616,11 @@ class TestClientToolSeam(AITestCommon):
             [action['call_id'] for action in snapshot['pending_ask']['actions']],
             ['c0'],
         )
+        skipped = {'error': 'skipped: gated', 'skipped': True}
         self.assertEqual(
-            json.loads(self._outputs_for(session, 'c1')[0]['output']),
-            {'error': 'skipped: gated'},
+            json.loads(self._outputs_for(session, 'c1')[0]['output']), skipped
         )
+        self.assertEqual(self._result_event(session, 'c1'), skipped)
 
     # ----------------------------------------------------------
     # Timeout
@@ -605,11 +630,11 @@ class TestClientToolSeam(AITestCommon):
         session = self._new_session('stale')
         provider = self._script_provider(
             [
-                self._tool_payload('browser_click', {'ref': 'e1'}, 'c0'),
+                self._tool_payload('page_click', {'ref': 'e1'}, 'c0'),
                 self._text_payload('Gave up.'),
             ]
         )
-        with provider, self._as_client_tool('browser_click'):
+        with provider, self._as_client_tool('page_click'):
             session.start('Click the button.')
             self._backdate_client_action(session)
             self.env['muk_ai.session']._sweep_stale_client_actions()
@@ -622,14 +647,21 @@ class TestClientToolSeam(AITestCommon):
         session = self._new_session('fresh')
         provider = self._script_provider(
             [
-                self._tool_payload('browser_click', {'ref': 'e1'}, 'c0'),
+                self._tool_payload('page_click', {'ref': 'e1'}, 'c0'),
                 self._text_payload('Never sent.'),
             ]
         )
-        with provider, self._as_client_tool('browser_click'):
+        with provider, self._as_client_tool('page_click'):
             session.start('Click the button.')
             self.env['muk_ai.session']._sweep_stale_client_actions()
         self.assertEqual(session.state, 'waiting')
+
+    def test_the_timeout_can_be_set_from_the_settings(self):
+        settings = self.env['res.config.settings'].create(
+            {'ai_client_action_timeout': 45}
+        )
+        settings.execute()
+        self.assertEqual(self.env['muk_ai.session']._client_action_timeout(), 45)
 
     def test_timeout_param_falls_back_on_invalid_value(self):
         self.env['ir.config_parameter'].sudo().set_param(
@@ -644,22 +676,17 @@ class TestClientToolSeam(AITestCommon):
         )
         provider = self._script_provider(
             [
-                self._tool_payload('browser_click', {'ref': 'e1'}, 'c0'),
+                self._tool_payload('page_click', {'ref': 'e1'}, 'c0'),
                 self._text_payload('Never sent.'),
             ]
         )
-        with provider, self._as_client_tool('browser_click'):
+        with provider, self._as_client_tool('page_click'):
             session.start('Click the button.')
             self._backdate_client_action(session)
             self.env['muk_ai.session']._sweep_stale_client_actions()
         self.assertEqual(session.state, 'waiting')
 
     def test_build_request_inputs_closes_orphan_client_call(self):
-        # Regression: a client action (e.g. open_view with target="current")
-        # navigates the tab away before submit_client_result runs, leaving its
-        # function_call without a function_call_output. Rebuilding the request
-        # must close the orphan, else the provider rejects the input with
-        # "No tool output found for function call ...".
         session = self._new_session()
         call_id = 'call_orphan_open_view'
         session.conversation = [
@@ -679,9 +706,7 @@ class TestClientToolSeam(AITestCommon):
 
         inputs = session._build_request_inputs()
 
-        # The orphan gained an interrupted output, persisted on the session...
         self.assertEqual(len(self._outputs_for(session, call_id)), 1)
-        # ...and no function_call in the built request is left unanswered.
         pending = {
             item['call_id']
             for item in inputs

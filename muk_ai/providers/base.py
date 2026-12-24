@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+import base64
 import contextlib
-import functools
 import json
 import logging
+import mimetypes
 from collections.abc import Callable, Iterator
 
 import psycopg2
@@ -12,10 +13,14 @@ import requests
 from odoo import models
 from odoo.api import Environment
 from odoo.exceptions import UserError
+from odoo.tools.mimetypes import guess_mimetype
 
-from odoo.addons.muk_ai.tools import StreamCancelled
+from odoo.addons.muk_ai.providers.region import Region
+from odoo.addons.muk_ai.tools import StreamCancelled, http_session
 
 _logger = logging.getLogger(__name__)
+
+PROVIDER_STATE_KEY = 'provider_state'
 
 
 class ProviderBase:
@@ -25,11 +30,12 @@ class ProviderBase:
     label = ''
     default_model = ''
     default_url = ''
+    regions: tuple[Region, ...] = ()
 
-    supports_web_search = False
-    supports_image_generation = False
-    supports_code_interpreter = False
     supports_vision = True
+    supports_web_search = False
+    supports_code_interpreter = False
+    sandbox_files = False
 
     reasoning_error_tokens = ()
 
@@ -50,10 +56,19 @@ class ProviderBase:
         """Return the environment of the owning provider record."""
         return self.provider.env
 
+    @classmethod
+    def region(cls, code: str | None) -> Region | None:
+        """Return the declared region with the given code, if any."""
+        return next((region for region in cls.regions if region.code == code), None)
+
     @property
     def api_url(self) -> str:
-        """Return the base API URL for this provider."""
-        return self.default_url
+        """Return the endpoint for the configured region, or the implementation default."""
+        provider = self.provider.sudo()
+        if provider.api_region == 'custom':
+            return provider.api_url or ''
+        region = self.region(provider.api_region)
+        return (region.url if region else None) or self.default_url
 
     @property
     def _api_key(self) -> str:
@@ -61,12 +76,22 @@ class ProviderBase:
         return self.provider.sudo().api_key or ''
 
     @property
+    def authenticated(self) -> bool:
+        """Return whether this account holds the credentials the vendor requires.
+
+        An adapter whose endpoint may legitimately need none — a local Ollama
+        behind the OpenAI-compatible wire — overrides this, and :attr:`api_key`
+        follows it, so the two can never disagree.
+        """
+        return bool(self._api_key)
+
+    @property
     def api_key(self) -> str:
         """Return the configured API key.
 
         :raise UserError: when no API key is configured.
         """
-        if not self._api_key:
+        if not self.authenticated:
             raise UserError(
                 self.env._(
                     '%(provider)s API key is not configured.',
@@ -86,6 +111,11 @@ class ProviderBase:
         return self.provider.idle_timeout
 
     @property
+    def image_timeout(self) -> int:
+        """Return the image generation timeout in seconds."""
+        return self.provider.image_timeout
+
+    @property
     def max_tokens(self) -> int:
         """Return the completion token limit per request."""
         return self.provider.max_tokens
@@ -94,7 +124,7 @@ class ProviderBase:
         """Return the override, the record default model, or the class default."""
         return (
             override
-            or self.provider.default_model_id.technical_name
+            or self.provider._default_model('chat').technical_name
             or self.default_model
         )
 
@@ -106,6 +136,14 @@ class ProviderBase:
         """Return the HTTP headers for a provider request."""
         raise NotImplementedError
 
+    def serves_builtin_tools(self, model: str) -> bool:
+        """Return whether the model runs built-in tools next to function calling.
+
+        A session always declares its Odoo tools, so a model that cannot
+        combine the two serves no built-in capability at all.
+        """
+        return True
+
     def request(
         self,
         inputs,
@@ -114,7 +152,6 @@ class ProviderBase:
         on_delta=None,
         model=None,
         enable_web_search=False,
-        enable_image_generation=False,
         enable_code_interpreter=False,
         extra=None,
     ) -> dict:
@@ -148,46 +185,67 @@ class ProviderBase:
             )
         return True
 
+    def generate_image(
+        self,
+        model: str,
+        prompt: str,
+        options: dict | None = None,
+        references: list[dict] | None = None,
+    ) -> dict:
+        """Render one image with a catalogued image model of this provider.
+
+        Defaults to the OpenAI ``/images`` wire; reference image blocks turn the
+        request into an edit of those images. ``gpt-image-*`` models reject
+        ``response_format`` and always answer base64.
+        :raise UserError: when the request fails or no image data comes back
+        """
+        body = {
+            'model': model,
+            'prompt': prompt,
+            **{key: value for key, value in (options or {}).items() if value},
+        }
+        if not model.startswith('gpt-image'):
+            body['response_format'] = 'b64_json'
+        if references:
+            body['images'] = [
+                {'image_url': f'data:{ref["mimetype"]};base64,{ref["data_b64"]}'}
+                for ref in references
+            ]
+        endpoint = '/images/edits' if references else '/images/generations'
+        try:
+            response = self._http_session().post(
+                f'{self.api_url}{endpoint}',
+                headers=self.headers(),
+                json=body,
+                timeout=self.image_timeout,
+            )
+            response.raise_for_status()
+        except requests.HTTPError as error:
+            self._raise(getattr(error.response, 'text', '') or str(error))
+        except requests.RequestException as error:
+            self._raise(error)
+        payload = response.json()
+        entry = next(iter(payload.get('data') or []), None) or {}
+        if not (data_b64 := entry.get('b64_json')):
+            self._raise(self.env._('no image data returned'))
+        return {
+            'data_b64': data_b64,
+            'mimetype': 'image/png',
+            'revised_prompt': entry.get('revised_prompt') or '',
+            'usage': {'images': 1},
+        }
+
     # ----------------------------------------------------------
     # HTTP
     # ----------------------------------------------------------
 
-    @staticmethod
-    @functools.lru_cache(maxsize=1)
-    def _http_session() -> requests.Session:
-        """Return the process-wide HTTP session pooling keep-alive connections.
+    _http_session = staticmethod(http_session)
 
-        Provider clients are rebuilt on every round, so the connection pool
-        must outlive them: one shared session reuses the TLS connection to
-        each API host across rounds — its urllib3 pool is thread-safe and
-        auth stays per-request — instead of handshaking anew every round.
-
-        The pool is built lazily on first use (inside a worker, after any
-        fork) so no socket ever crosses ``fork()``. Retries are connect-only:
-        a dead pooled socket is re-established transparently, but a request
-        that already reached the server is never replayed, so a tool-calling
-        POST cannot execute twice.
-        """
-        session = requests.Session()
-        adapter = requests.adapters.HTTPAdapter(
-            pool_maxsize=32,
-            max_retries=requests.adapters.Retry(
-                total=2,
-                connect=2,
-                read=False,
-                status=0,
-                redirect=False,
-                other=0,
-                allowed_methods=None,
-            ),
-        )
-        session.mount('https://', adapter)
-        session.mount('http://', adapter)
-        return session
-
-    def _post_json(self, path: str, body: dict) -> dict:
+    def _post_json(self, path: str, body: dict, timeout: int | None = None) -> dict:
         """POST a JSON body and return the decoded response.
 
+        :param timeout: budget in seconds, defaulting to the chat request
+            timeout; a route that outlives it (image rendering) passes its own.
         :raise UserError: on HTTP or transport errors.
         """
         try:
@@ -195,7 +253,7 @@ class ProviderBase:
                 f'{self.api_url}{path}',
                 headers=self.headers(),
                 json=body,
-                timeout=self.request_timeout,
+                timeout=timeout or self.request_timeout,
             )
             response.raise_for_status()
         except requests.HTTPError as error:
@@ -249,6 +307,80 @@ class ProviderBase:
         finally:
             with contextlib.suppress(Exception):
                 response.close()
+
+    def _download(
+        self, url: str, headers: dict | None = None, filename: str | None = None
+    ) -> tuple[str, str]:
+        """Fetch a generated file and return its mimetype and base64 content.
+
+        The mimetype follows the file name when it has a known extension.
+        :raise UserError: when the download fails
+        """
+        try:
+            response = self._http_session().get(
+                url, headers=headers, timeout=self.request_timeout
+            )
+            response.raise_for_status()
+        except requests.RequestException as error:
+            self._raise(error)
+        return (
+            mimetypes.MimeTypes().guess_type(filename or '')[0]
+            or guess_mimetype(response.content, default='application/octet-stream'),
+            base64.b64encode(response.content).decode('ascii'),
+        )
+
+    def _upload_files(self, inputs: list, form: dict | None = None) -> list[str]:
+        """Upload the data files of the chat, not its images, to the vendor's Files API.
+
+        A failed upload drops them all: the model still reads them as content.
+        :param form: form fields the upload sends along, such as a purpose
+        :return: the file ids
+        """
+        files = {
+            block['attachment_id']: block
+            for item in inputs or []
+            if isinstance(item, dict) and isinstance(item.get('content'), list)
+            for block in item['content']
+            if isinstance(block, dict)
+            and block.get('type') == 'muk_ai_attachment'
+            and block.get('strategy') != 'image'
+            and block.get('data_b64')
+        }
+        headers = {
+            key: value for key, value in self.headers().items() if key != 'Content-Type'
+        }
+        uploads = []
+        try:
+            for block in files.values():
+                response = self._http_session().post(
+                    f'{self.api_url}/files',
+                    headers=headers,
+                    data=form,
+                    files={
+                        'file': (
+                            block.get('filename') or 'file',
+                            base64.b64decode(block['data_b64']),
+                            block.get('mimetype') or 'application/octet-stream',
+                        )
+                    },
+                    timeout=self.request_timeout,
+                )
+                response.raise_for_status()
+                uploads.append(response.json()['id'])
+        except requests.RequestException:
+            for file_id in uploads:
+                self._delete_file(file_id)
+            return []
+        return uploads
+
+    def _delete_file(self, file_id: str) -> None:
+        """Delete a file from the Files API, ignoring a failure."""
+        with contextlib.suppress(requests.RequestException):
+            self._http_session().delete(
+                f'{self.api_url}/files/{file_id}',
+                headers=self.headers(),
+                timeout=self.request_timeout,
+            )
 
     # ----------------------------------------------------------
     # Reasoning
@@ -315,20 +447,45 @@ class ProviderBase:
             raise error
 
     # ----------------------------------------------------------
-    # Caching
+    # Carry state
     # ----------------------------------------------------------
 
-    @staticmethod
-    def _strip_cache_markers(inputs) -> list:
-        """Return inputs with the internal ``_cache_volatile`` marker removed.
+    @classmethod
+    def _carried_state(cls, item) -> dict:
+        """Return this provider's own private state carried on an input item.
 
-        The session layer marks per-round trailer items (view context,
-        budget notices) so cache-aware providers can anchor a breakpoint
-        before them; the marker itself must never reach a provider wire
-        format, so providers that spread input items strip it here.
+        An adapter only ever sees the slot filed under its own name, so state
+        another vendor signed is invisible here rather than merely unused.
+        """
+        if not isinstance(item, dict):
+            return {}
+        return (item.get(PROVIDER_STATE_KEY) or {}).get(cls.name) or {}
+
+    @classmethod
+    def _carry_state(cls, carry: dict, state: dict) -> dict:
+        """Return the carry item with this provider's private state attached.
+
+        Opaque material a provider must replay to itself — a Gemini
+        ``thoughtSignature`` — belongs here, not on the canonical item, so
+        :meth:`_wire_items` drops it when another vendor gets the conversation.
+        """
+        by_provider = {**(carry.get(PROVIDER_STATE_KEY) or {}), cls.name: state}
+        return {**carry, PROVIDER_STATE_KEY: by_provider}
+
+    @classmethod
+    def _wire_items(cls, inputs) -> list:
+        """Return the input items without any key the wire must not see.
+
+        Canonical items carry session bookkeeping under an underscore prefix
+        and provider-private state under :data:`PROVIDER_STATE_KEY`; neither
+        may ride along into a request.
         """
         return [
-            {key: value for key, value in item.items() if key != '_cache_volatile'}
+            {
+                key: value
+                for key, value in item.items()
+                if not key.startswith('_') and key != PROVIDER_STATE_KEY
+            }
             if isinstance(item, dict)
             else item
             for item in inputs or []
@@ -366,7 +523,7 @@ class ProviderBase:
             psycopg2.errors.SerializationFailure,
         ) as exc:
             raise StreamCancelled() from exc
-        except Exception:  # noqa: BLE001 — delta handler must never break the stream
+        except Exception:
             _logger.exception('on_delta handler failed')
 
     @staticmethod
@@ -398,13 +555,20 @@ class ProviderBase:
     ) -> dict:
         """Append a truncation notice to a token-capped result and forward it.
 
-        Truncation is an honest outcome, not a failure: the partial text and
-        the captured usage are kept so cost still accrues, and the notice
-        names the output-token cap to raise instead of surfacing a generic
-        empty-output error.
+        The partial text and usage are kept, the usage flagged ``truncated``. A
+        tool call cut off instead tells the model to make smaller calls.
 
-        :param limit: the output-token cap that was hit, when known.
+        :param limit: the output-token cap that was hit, when known
         """
+        cut = [call for call in result['tool_calls'] if call.get('_parse_error')]
+        for call in cut:
+            call['_parse_error'] = (
+                'The answer reached the output token limit while writing this '
+                'call, so its arguments are incomplete. Do the work in smaller '
+                'calls, each well below the limit.'
+            )
+        if cut:
+            return result
         if limit:
             notice = self.env._(
                 'Response truncated: the output hit the configured Max Tokens '
@@ -422,6 +586,7 @@ class ProviderBase:
         notice = f'_{notice}_'
         self._call_on_delta(on_delta, 'text', {'delta': f'\n\n{notice}'})
         result['text'] = f'{result["text"]}\n\n{notice}'.strip()
+        result['usage'] = {**result['usage'], 'truncated': True}
         return result
 
     def _raise(self, error) -> None:

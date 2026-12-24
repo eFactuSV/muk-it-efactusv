@@ -1,5 +1,7 @@
+import { registry } from '@web/core/registry';
 const SAFE_SCHEME = /^(https?:|mailto:|#|\/)/i;
 const SAFE_IMG_SCHEME = /^(https?:|data:image\/(png|jpeg|jpg|gif|webp);base64,|\/)/i;
+const RECORD_HREF_RE = /^([a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+),(\d+)$/;
 const HTML_ESCAPE = {
     '&': '&amp;',
     '<': '&lt;',
@@ -24,6 +26,16 @@ function highlightFence(code, lang) {
         return escapeHtml(code);
     }
 }
+
+/**
+ * Registry of markdown-it plugins applied after the core rules, keyed by
+ * name. Each entry has the signature `(md) => void` and may add rulers,
+ * renderer rules or inline parsers.
+ *
+ * Plugins are read once, when the renderer is first built, so an addon
+ * registers at module load rather than in a component.
+ */
+export const markdownPlugins = registry.category('muk_ai.markdown_plugins');
 
 function buildRenderer() {
     const md = window.markdownit({
@@ -142,7 +154,13 @@ function buildRenderer() {
         const hrefIdx = token.attrIndex('href');
         if (hrefIdx >= 0) {
             const href = String(token.attrs[hrefIdx][1]).trim();
-            token.attrs[hrefIdx][1] = SAFE_SCHEME.test(href) ? href : '#';
+            const record = RECORD_HREF_RE.exec(href);
+            if (record) {
+                token.attrs[hrefIdx][1] = `/odoo/${record[1]}/${record[2]}`;
+                token.attrJoin('class', 'mk_record_link');
+            } else {
+                token.attrs[hrefIdx][1] = SAFE_SCHEME.test(href) ? href : '#';
+            }
         }
         token.attrSet('target', '_blank');
         token.attrSet('rel', 'noopener noreferrer');
@@ -160,6 +178,9 @@ function buildRenderer() {
         token.attrSet('class', 'mk_md_image');
         return self.renderToken(tokens, idx, options, env);
     };
+    for (const plugin of markdownPlugins.getAll()) {
+        plugin(md);
+    }
     return md;
 }
 

@@ -4,16 +4,88 @@
 
 	<!-- OpenAI -->
 
+	<record id="model_gpt_6_2_astra" model="muk_ai.model">
+		<field name="name">GPT-6.2 Astra</field>
+		<field name="provider_id" ref="provider_openai"/>
+		<field name="technical_name">gpt-6.2-astra</field>
+		<field name="context_window">1050000</field>
+		<field name="reasoning_efforts" eval="['low', 'medium', 'high', 'xhigh', 'max']"/>
+		<field name="reasoning_effort_default">medium</field>
+		<field name="input_rate">8.0</field>
+		<field name="output_rate">40.0</field>
+		<field name="cache_read_rate">0.4</field>
+		<field name="cache_write_rate">10.0</field>
+		<field name="currency">USD</field>
+	</record>
+
+	<record id="model_gpt_6_2_sol" model="muk_ai.model">
+		<field name="name">GPT-6.2 Sol</field>
+		<field name="provider_id" ref="provider_openai"/>
+		<field name="technical_name">gpt-6.2-sol</field>
+		<field name="context_window">1050000</field>
+		<field name="reasoning_efforts" eval="['low', 'medium', 'high', 'xhigh', 'max']"/>
+		<field name="reasoning_effort_default">medium</field>
+		<field name="input_rate">2.0</field>
+		<field name="output_rate">10.0</field>
+		<field name="cache_read_rate">0.1</field>
+		<field name="cache_write_rate">2.5</field>
+		<field name="currency">USD</field>
+	</record>
+
+	<record id="model_gpt_6_1_terra" model="muk_ai.model">
+		<field name="name">GPT-6.1 Terra</field>
+		<field name="provider_id" ref="provider_openai"/>
+		<field name="technical_name">gpt-6.1-terra</field>
+		<field name="context_window">1050000</field>
+		<field name="reasoning_efforts" eval="['low', 'medium', 'high', 'xhigh', 'max']"/>
+		<field name="reasoning_effort_default">medium</field>
+		<field name="input_rate">1.0</field>
+		<field name="output_rate">5.0</field>
+		<field name="cache_read_rate">0.05</field>
+		<field name="cache_write_rate">1.25</field>
+		<field name="currency">USD</field>
+	</record>
+
+	<record id="model_gpt_6_luna" model="muk_ai.model">
+		<field name="name">GPT-6 Luna</field>
+		<field name="provider_id" ref="provider_openai"/>
+		<field name="technical_name">gpt-6-luna</field>
+		<field name="context_window">1050000</field>
+		<field name="reasoning_efforts" eval="['low', 'medium', 'high', 'xhigh', 'max']"/>
+		<field name="reasoning_effort_default">medium</field>
+		<field name="input_rate">0.1</field>
+		<field name="output_rate">0.5</field>
+		<field name="cache_read_rate">0.01</field>
+		<field name="cache_write_rate">0.125</field>
+		<field name="currency">USD</field>
+	</record>
+
+	<record id="model_gpt_6_astra" model="muk_ai.model">
+		<field name="name">GPT-6 Astra</field>
+		<field name="provider_id" ref="provider_openai"/>
+		<field name="technical_name">gpt-6-astra</field>
+		<field name="context_window">1050000</field>
+		<field name="reasoning_efforts" eval="['low', 'medium', 'high', 'xhigh', 'max']"/>
+		<field name="reasoning_effort_default">medium</field>
+		<field name="input_rate">10.0</field>
+		<field name="output_rate">50.0</field>
+		<field name="cache_read_rate">1.0</field>
+		<field name="cache_write_rate">12.5</field>
+		<field name="currency">USD</field>
+	</record>
+
 	<record id="model_gpt_5_6_sol" model="muk_ai.model">
 		<field name="name">GPT-5.6 Sol</field>
 		<field name="provider_id" ref="provider_openai"/>
 		<field name="technical_name">gpt-5.6-sol</field>
-		<field name="context_window">1000000</field>
+		<field name="context_window">1050000</field>
+		<field name="notes">OpenAI lists these rates as promotional pricing until 2026-11-30.</field>
 		<field name="reasoning_efforts" eval="['low', 'medium', 'high', 'xhigh', 'max']"/>
 		<field name="reasoning_effort_default">medium</field>
-		<field name="input_rate">5.0</field>
-		<field name="output_rate">30.0</field>
-		<field name="cache_read_rate">0.5</field>
+		<field name="input_rate">4.0</field>
+		<field name="output_rate">20.0</field>
+		<field name="cache_read_rate">0.4</field>
+		<field name="cache_write_rate">5.0</field>
 		<field name="currency">USD</field>
 	</record>
 
@@ -21,12 +93,13 @@
 		<field name="name">GPT-5.6 Terra</field>
 		<field name="provider_id" ref="provider_openai"/>
 		<field name="technical_name">gpt-5.6-terra</field>
-		<field name="context_window">1000000</field>
+		<field name="context_window">1050000</field>
 		<field name="reasoning_efforts" eval="['low', 'medium', 'high', 'xhigh', 'max']"/>
 		<field name="reasoning_effort_default">medium</field>
-		<field name="input_rate">2.5</field>
-		<field name="output_rate">15.0</field>
-		<field name="cache_read_rate">0.25</field>
+		<field name="input_rate">2.0</field>
+		<field name="output_rate">12.0</field>
+		<field name="cache_read_rate">0.2</field>
+		<field name="cache_write_rate">2.5</field>
 		<field name="currency">USD</field>
 	</record>
 
@@ -34,12 +107,13 @@
 		<field name="name">GPT-5.6 Luna</field>
 		<field name="provider_id" ref="provider_openai"/>
 		<field name="technical_name">gpt-5.6-luna</field>
-		<field name="context_window">1000000</field>
+		<field name="context_window">1050000</field>
 		<field name="reasoning_efforts" eval="['low', 'medium', 'high', 'xhigh', 'max']"/>
 		<field name="reasoning_effort_default">medium</field>
-		<field name="input_rate">1.0</field>
-		<field name="output_rate">6.0</field>
-		<field name="cache_read_rate">0.1</field>
+		<field name="input_rate">0.2</field>
+		<field name="output_rate">1.2</field>
+		<field name="cache_read_rate">0.02</field>
+		<field name="cache_write_rate">0.25</field>
 		<field name="currency">USD</field>
 	</record>
 
@@ -47,7 +121,7 @@
 		<field name="name">GPT-5.5 Pro</field>
 		<field name="provider_id" ref="provider_openai"/>
 		<field name="technical_name">gpt-5.5-pro</field>
-		<field name="context_window">1000000</field>
+		<field name="context_window">1050000</field>
 		<field name="reasoning_efforts" eval="['medium', 'high', 'xhigh']"/>
 		<field name="reasoning_effort_default">medium</field>
 		<field name="input_rate">30.0</field>
@@ -59,7 +133,7 @@
 		<field name="name">GPT-5.5</field>
 		<field name="provider_id" ref="provider_openai"/>
 		<field name="technical_name">gpt-5.5</field>
-		<field name="context_window">1000000</field>
+		<field name="context_window">1050000</field>
 		<field name="reasoning_efforts" eval="['low', 'medium', 'high', 'xhigh']"/>
 		<field name="reasoning_effort_default">medium</field>
 		<field name="input_rate">5.0</field>
@@ -72,7 +146,7 @@
 		<field name="name">GPT-5.4 Pro</field>
 		<field name="provider_id" ref="provider_openai"/>
 		<field name="technical_name">gpt-5.4-pro</field>
-		<field name="context_window">400000</field>
+		<field name="context_window">1050000</field>
 		<field name="reasoning_efforts" eval="['medium', 'high', 'xhigh']"/>
 		<field name="reasoning_effort_default">medium</field>
 		<field name="input_rate">30.0</field>
@@ -84,7 +158,7 @@
 		<field name="name">GPT-5.4</field>
 		<field name="provider_id" ref="provider_openai"/>
 		<field name="technical_name">gpt-5.4</field>
-		<field name="context_window">400000</field>
+		<field name="context_window">1050000</field>
 		<field name="reasoning_efforts" eval="['low', 'medium', 'high', 'xhigh']"/>
 		<field name="reasoning_effort_default">medium</field>
 		<field name="input_rate">2.5</field>
@@ -106,19 +180,6 @@
 		<field name="currency">USD</field>
 	</record>
 
-	<record id="model_gpt_5_4_nano" model="muk_ai.model">
-		<field name="name">GPT-5.4 Nano</field>
-		<field name="provider_id" ref="provider_openai"/>
-		<field name="technical_name">gpt-5.4-nano</field>
-		<field name="context_window">400000</field>
-		<field name="reasoning_efforts" eval="['low', 'medium', 'high', 'xhigh']"/>
-		<field name="reasoning_effort_default">medium</field>
-		<field name="input_rate">0.2</field>
-		<field name="output_rate">1.25</field>
-		<field name="cache_read_rate">0.02</field>
-		<field name="currency">USD</field>
-	</record>
-
 	<record id="model_gpt_5_2" model="muk_ai.model">
 		<field name="name">GPT-5.2</field>
 		<field name="provider_id" ref="provider_openai"/>
@@ -132,181 +193,62 @@
 		<field name="currency">USD</field>
 	</record>
 
-	<record id="model_gpt_5_1" model="muk_ai.model">
-		<field name="name">GPT-5.1</field>
+	<record id="model_gpt_image_2_6_flare" model="muk_ai.model">
+		<field name="name">GPT Image 2.6 Flare</field>
 		<field name="provider_id" ref="provider_openai"/>
-		<field name="technical_name">gpt-5.1</field>
-		<field name="context_window">400000</field>
-		<field name="reasoning_efforts" eval="['low', 'medium', 'high']"/>
-		<field name="reasoning_effort_default">medium</field>
-		<field name="input_rate">1.25</field>
-		<field name="output_rate">10.0</field>
-		<field name="cache_read_rate">0.125</field>
+		<field name="technical_name">gpt-image-2.6-flare</field>
+		<field name="modality">image</field>
+		<field name="notes">OpenAI bills the same $30 per million image output tokens as GPT Image 2 and publishes no per-image price; the rate assumes the $0.053 GPT Image 2 charges for a medium-quality 1024x1024 image.</field>
+		<field name="input_rate">0.0</field>
+		<field name="output_rate">0.053</field>
 		<field name="currency">USD</field>
 	</record>
 
-	<record id="model_gpt_5" model="muk_ai.model">
-		<field name="name">GPT-5</field>
+	<record id="model_gpt_image_2_6_sunburst" model="muk_ai.model">
+		<field name="name">GPT Image 2.6 Sunburst</field>
 		<field name="provider_id" ref="provider_openai"/>
-		<field name="technical_name">gpt-5</field>
-		<field name="context_window">400000</field>
-		<field name="reasoning_efforts" eval="['minimal', 'low', 'medium', 'high']"/>
-		<field name="reasoning_effort_default">medium</field>
-		<field name="input_rate">1.25</field>
-		<field name="output_rate">10.0</field>
-		<field name="cache_read_rate">0.125</field>
-		<field name="currency">USD</field>
-	</record>
-
-	<record id="model_gpt_5_mini" model="muk_ai.model">
-		<field name="name">GPT-5 Mini</field>
-		<field name="provider_id" ref="provider_openai"/>
-		<field name="technical_name">gpt-5-mini</field>
-		<field name="context_window">400000</field>
-		<field name="reasoning_efforts" eval="['minimal', 'low', 'medium', 'high']"/>
-		<field name="reasoning_effort_default">medium</field>
-		<field name="input_rate">0.25</field>
-		<field name="output_rate">2.0</field>
-		<field name="cache_read_rate">0.025</field>
-		<field name="currency">USD</field>
-	</record>
-
-	<record id="model_gpt_5_nano" model="muk_ai.model">
-		<field name="name">GPT-5 Nano</field>
-		<field name="provider_id" ref="provider_openai"/>
-		<field name="technical_name">gpt-5-nano</field>
-		<field name="context_window">400000</field>
-		<field name="reasoning_efforts" eval="['minimal', 'low', 'medium', 'high']"/>
-		<field name="reasoning_effort_default">medium</field>
-		<field name="input_rate">0.05</field>
-		<field name="output_rate">0.4</field>
-		<field name="cache_read_rate">0.005</field>
-		<field name="currency">USD</field>
-	</record>
-
-	<record id="model_gpt_4_1" model="muk_ai.model">
-		<field name="name">GPT-4.1</field>
-		<field name="provider_id" ref="provider_openai"/>
-		<field name="technical_name">gpt-4.1</field>
-		<field name="context_window">1000000</field>
-		<field name="input_rate">2.0</field>
-		<field name="output_rate">8.0</field>
-		<field name="cache_read_rate">0.5</field>
-		<field name="currency">USD</field>
-	</record>
-
-	<record id="model_gpt_4_1_mini" model="muk_ai.model">
-		<field name="name">GPT-4.1 Mini</field>
-		<field name="provider_id" ref="provider_openai"/>
-		<field name="technical_name">gpt-4.1-mini</field>
-		<field name="context_window">1000000</field>
-		<field name="input_rate">0.4</field>
-		<field name="output_rate">1.6</field>
-		<field name="cache_read_rate">0.1</field>
-		<field name="currency">USD</field>
-	</record>
-
-	<record id="model_gpt_4_1_nano" model="muk_ai.model">
-		<field name="name">GPT-4.1 Nano</field>
-		<field name="provider_id" ref="provider_openai"/>
-		<field name="technical_name">gpt-4.1-nano</field>
-		<field name="context_window">1000000</field>
-		<field name="input_rate">0.1</field>
-		<field name="output_rate">0.4</field>
-		<field name="cache_read_rate">0.025</field>
-		<field name="currency">USD</field>
-	</record>
-
-	<record id="model_gpt_4o" model="muk_ai.model">
-		<field name="name">GPT-4o</field>
-		<field name="provider_id" ref="provider_openai"/>
-		<field name="technical_name">gpt-4o</field>
-		<field name="context_window">128000</field>
-		<field name="input_rate">2.5</field>
-		<field name="output_rate">10.0</field>
-		<field name="cache_read_rate">1.25</field>
-		<field name="currency">USD</field>
-	</record>
-
-	<record id="model_gpt_4o_mini" model="muk_ai.model">
-		<field name="name">GPT-4o Mini</field>
-		<field name="provider_id" ref="provider_openai"/>
-		<field name="technical_name">gpt-4o-mini</field>
-		<field name="context_window">128000</field>
-		<field name="input_rate">0.15</field>
-		<field name="output_rate">0.6</field>
-		<field name="cache_read_rate">0.075</field>
-		<field name="currency">USD</field>
-	</record>
-
-	<record id="model_o1" model="muk_ai.model">
-		<field name="name">o1</field>
-		<field name="provider_id" ref="provider_openai"/>
-		<field name="technical_name">o1</field>
-		<field name="context_window">200000</field>
-		<field name="reasoning_efforts" eval="['low', 'medium', 'high']"/>
-		<field name="reasoning_effort_default">medium</field>
-		<field name="input_rate">15.0</field>
-		<field name="output_rate">60.0</field>
-		<field name="cache_read_rate">7.5</field>
-		<field name="currency">USD</field>
-	</record>
-
-	<record id="model_o1_mini" model="muk_ai.model">
-		<field name="name">o1 Mini</field>
-		<field name="provider_id" ref="provider_openai"/>
-		<field name="technical_name">o1-mini</field>
-		<field name="context_window">128000</field>
-		<field name="input_rate">3.0</field>
-		<field name="output_rate">12.0</field>
-		<field name="cache_read_rate">1.5</field>
-		<field name="currency">USD</field>
-	</record>
-
-	<record id="model_o3" model="muk_ai.model">
-		<field name="name">o3</field>
-		<field name="provider_id" ref="provider_openai"/>
-		<field name="technical_name">o3</field>
-		<field name="context_window">200000</field>
-		<field name="reasoning_efforts" eval="['low', 'medium', 'high']"/>
-		<field name="reasoning_effort_default">medium</field>
-		<field name="input_rate">2.0</field>
-		<field name="output_rate">8.0</field>
-		<field name="cache_read_rate">0.5</field>
-		<field name="currency">USD</field>
-	</record>
-
-	<record id="model_o3_mini" model="muk_ai.model">
-		<field name="name">o3 Mini</field>
-		<field name="provider_id" ref="provider_openai"/>
-		<field name="technical_name">o3-mini</field>
-		<field name="context_window">200000</field>
-		<field name="reasoning_efforts" eval="['low', 'medium', 'high']"/>
-		<field name="reasoning_effort_default">medium</field>
-		<field name="input_rate">1.1</field>
-		<field name="output_rate">4.4</field>
-		<field name="cache_read_rate">0.55</field>
-		<field name="currency">USD</field>
-	</record>
-
-	<record id="model_o4_mini" model="muk_ai.model">
-		<field name="name">o4 Mini</field>
-		<field name="provider_id" ref="provider_openai"/>
-		<field name="technical_name">o4-mini</field>
-		<field name="context_window">200000</field>
-		<field name="reasoning_efforts" eval="['low', 'medium', 'high']"/>
-		<field name="reasoning_effort_default">medium</field>
-		<field name="input_rate">1.1</field>
-		<field name="output_rate">4.4</field>
-		<field name="cache_read_rate">0.275</field>
+		<field name="technical_name">gpt-image-2.6-sunburst</field>
+		<field name="modality">image</field>
+		<field name="notes">OpenAI bills the same $30 per million image output tokens as GPT Image 2 and publishes no per-image price; the rate assumes the $0.053 GPT Image 2 charges for a medium-quality 1024x1024 image.</field>
+		<field name="input_rate">0.0</field>
+		<field name="output_rate">0.053</field>
 		<field name="currency">USD</field>
 	</record>
 
 	<record id="provider_openai" model="muk_ai.provider">
-		<field name="default_model_id" ref="model_gpt_5_4"/>
+		<field name="default_chat_model_id" ref="model_gpt_6_1_terra"/>
+		<field name="default_image_model_id" ref="model_gpt_image_2_6_flare"/>
 	</record>
 
 	<!-- Anthropic -->
+
+	<record id="model_claude_fable_5_2" model="muk_ai.model">
+		<field name="name">Claude Fable 5.2</field>
+		<field name="provider_id" ref="provider_anthropic"/>
+		<field name="technical_name">claude-fable-5-2</field>
+		<field name="context_window">1000000</field>
+		<field name="reasoning_efforts" eval="['low', 'medium', 'high', 'xhigh', 'max']"/>
+		<field name="reasoning_effort_default">medium</field>
+		<field name="input_rate">8.0</field>
+		<field name="output_rate">40.0</field>
+		<field name="cache_read_rate">0.2</field>
+		<field name="cache_write_rate">10.0</field>
+		<field name="currency">USD</field>
+	</record>
+
+	<record id="model_claude_fable_5_1" model="muk_ai.model">
+		<field name="name">Claude Fable 5.1</field>
+		<field name="provider_id" ref="provider_anthropic"/>
+		<field name="technical_name">claude-fable-5-1</field>
+		<field name="context_window">1000000</field>
+		<field name="reasoning_efforts" eval="['low', 'medium', 'high', 'xhigh', 'max']"/>
+		<field name="reasoning_effort_default">medium</field>
+		<field name="input_rate">10.0</field>
+		<field name="output_rate">50.0</field>
+		<field name="cache_read_rate">0.25</field>
+		<field name="cache_write_rate">12.5</field>
+		<field name="currency">USD</field>
+	</record>
 
 	<record id="model_claude_fable_5" model="muk_ai.model">
 		<field name="name">Claude Fable 5</field>
@@ -319,6 +261,34 @@
 		<field name="output_rate">50.0</field>
 		<field name="cache_read_rate">1.0</field>
 		<field name="cache_write_rate">12.5</field>
+		<field name="currency">USD</field>
+	</record>
+
+	<record id="model_claude_opus_5_5" model="muk_ai.model">
+		<field name="name">Claude Opus 5.5</field>
+		<field name="provider_id" ref="provider_anthropic"/>
+		<field name="technical_name">claude-opus-5-5</field>
+		<field name="context_window">1000000</field>
+		<field name="reasoning_efforts" eval="['low', 'medium', 'high', 'xhigh', 'max']"/>
+		<field name="reasoning_effort_default">medium</field>
+		<field name="input_rate">4.0</field>
+		<field name="output_rate">20.0</field>
+		<field name="cache_read_rate">0.2</field>
+		<field name="cache_write_rate">5.0</field>
+		<field name="currency">USD</field>
+	</record>
+
+	<record id="model_claude_opus_5" model="muk_ai.model">
+		<field name="name">Claude Opus 5</field>
+		<field name="provider_id" ref="provider_anthropic"/>
+		<field name="technical_name">claude-opus-5</field>
+		<field name="context_window">1000000</field>
+		<field name="reasoning_efforts" eval="['low', 'medium', 'high', 'xhigh', 'max']"/>
+		<field name="reasoning_effort_default">medium</field>
+		<field name="input_rate">5.0</field>
+		<field name="output_rate">25.0</field>
+		<field name="cache_read_rate">0.5</field>
+		<field name="cache_write_rate">6.25</field>
 		<field name="currency">USD</field>
 	</record>
 
@@ -355,7 +325,7 @@
 		<field name="provider_id" ref="provider_anthropic"/>
 		<field name="technical_name">claude-opus-4-6</field>
 		<field name="context_window">1000000</field>
-		<field name="reasoning_efforts" eval="['minimal', 'low', 'medium', 'high', 'xhigh', 'max']"/>
+		<field name="reasoning_efforts" eval="['low', 'medium', 'high', 'max']"/>
 		<field name="reasoning_effort_default">medium</field>
 		<field name="input_rate">5.0</field>
 		<field name="output_rate">25.0</field>
@@ -364,44 +334,17 @@
 		<field name="currency">USD</field>
 	</record>
 
-	<record id="model_claude_opus_4_5" model="muk_ai.model">
-		<field name="name">Claude Opus 4.5</field>
+	<record id="model_claude_sonnet_5_5" model="muk_ai.model">
+		<field name="name">Claude Sonnet 5.5</field>
 		<field name="provider_id" ref="provider_anthropic"/>
-		<field name="technical_name">claude-opus-4-5</field>
-		<field name="context_window">200000</field>
-		<field name="reasoning_efforts" eval="['minimal', 'low', 'medium', 'high', 'xhigh', 'max']"/>
+		<field name="technical_name">claude-sonnet-5-5</field>
+		<field name="context_window">1000000</field>
+		<field name="reasoning_efforts" eval="['low', 'medium', 'high', 'xhigh', 'max']"/>
 		<field name="reasoning_effort_default">medium</field>
-		<field name="input_rate">5.0</field>
-		<field name="output_rate">25.0</field>
-		<field name="cache_read_rate">0.5</field>
-		<field name="cache_write_rate">6.25</field>
-		<field name="currency">USD</field>
-	</record>
-
-	<record id="model_claude_opus_4_1" model="muk_ai.model">
-		<field name="name">Claude Opus 4.1</field>
-		<field name="provider_id" ref="provider_anthropic"/>
-		<field name="technical_name">claude-opus-4-1</field>
-		<field name="context_window">200000</field>
-		<field name="notes">Deprecated by Anthropic; retires 2026-08-05. Migrate to Claude Opus 4.8.</field>
-		<field name="reasoning_efforts" eval="['minimal', 'low', 'medium', 'high', 'xhigh', 'max']"/>
-		<field name="reasoning_effort_default">medium</field>
-		<field name="input_rate">15.0</field>
-		<field name="output_rate">75.0</field>
-		<field name="cache_read_rate">1.5</field>
-		<field name="cache_write_rate">18.75</field>
-		<field name="currency">USD</field>
-	</record>
-
-	<record id="model_claude_opus_4" model="muk_ai.model">
-		<field name="name">Claude Opus 4</field>
-		<field name="provider_id" ref="provider_anthropic"/>
-		<field name="technical_name">claude-opus-4</field>
-		<field name="context_window">200000</field>
-		<field name="input_rate">15.0</field>
-		<field name="output_rate">75.0</field>
-		<field name="cache_read_rate">1.5</field>
-		<field name="cache_write_rate">18.75</field>
+		<field name="input_rate">2.0</field>
+		<field name="output_rate">10.0</field>
+		<field name="cache_read_rate">0.1</field>
+		<field name="cache_write_rate">2.5</field>
 		<field name="currency">USD</field>
 	</record>
 
@@ -412,12 +355,11 @@
 		<field name="context_window">1000000</field>
 		<field name="reasoning_efforts" eval="['low', 'medium', 'high', 'xhigh', 'max']"/>
 		<field name="reasoning_effort_default">medium</field>
-		<field name="input_rate">3.0</field>
-		<field name="output_rate">15.0</field>
-		<field name="cache_read_rate">0.3</field>
-		<field name="cache_write_rate">3.75</field>
+		<field name="input_rate">2.0</field>
+		<field name="output_rate">10.0</field>
+		<field name="cache_read_rate">0.2</field>
+		<field name="cache_write_rate">2.5</field>
 		<field name="currency">USD</field>
-		<field name="notes">Introductory pricing of $2 / $10 per MTok applies through 2026-08-31.</field>
 	</record>
 
 	<record id="model_claude_sonnet_4_6" model="muk_ai.model">
@@ -425,7 +367,7 @@
 		<field name="provider_id" ref="provider_anthropic"/>
 		<field name="technical_name">claude-sonnet-4-6</field>
 		<field name="context_window">1000000</field>
-		<field name="reasoning_efforts" eval="['minimal', 'low', 'medium', 'high', 'xhigh', 'max']"/>
+		<field name="reasoning_efforts" eval="['low', 'medium', 'high', 'max']"/>
 		<field name="reasoning_effort_default">medium</field>
 		<field name="input_rate">3.0</field>
 		<field name="output_rate">15.0</field>
@@ -434,31 +376,18 @@
 		<field name="currency">USD</field>
 	</record>
 
-	<record id="model_claude_sonnet_4_5" model="muk_ai.model">
-		<field name="name">Claude Sonnet 4.5</field>
+	<record id="model_claude_haiku_5_5" model="muk_ai.model">
+		<field name="name">Claude Haiku 5.5</field>
 		<field name="provider_id" ref="provider_anthropic"/>
-		<field name="technical_name">claude-sonnet-4-5</field>
-		<field name="context_window">200000</field>
-		<field name="reasoning_efforts" eval="['minimal', 'low', 'medium', 'high', 'xhigh', 'max']"/>
+		<field name="technical_name">claude-haiku-5-5</field>
+		<field name="context_window">1000000</field>
+		<field name="notes">Rates apply to prompts up to 100,000 tokens. Above that Anthropic bills $0.50 input, $2.50 output, $0.05 cache read and $0.625 cache write per million tokens.</field>
+		<field name="reasoning_efforts" eval="['low', 'medium', 'high', 'xhigh', 'max']"/>
 		<field name="reasoning_effort_default">medium</field>
-		<field name="input_rate">3.0</field>
-		<field name="output_rate">15.0</field>
-		<field name="cache_read_rate">0.3</field>
-		<field name="cache_write_rate">3.75</field>
-		<field name="currency">USD</field>
-	</record>
-
-	<record id="model_claude_sonnet_4" model="muk_ai.model">
-		<field name="name">Claude Sonnet 4</field>
-		<field name="provider_id" ref="provider_anthropic"/>
-		<field name="technical_name">claude-sonnet-4</field>
-		<field name="context_window">200000</field>
-		<field name="reasoning_efforts" eval="['minimal', 'low', 'medium', 'high', 'xhigh', 'max']"/>
-		<field name="reasoning_effort_default">medium</field>
-		<field name="input_rate">3.0</field>
-		<field name="output_rate">15.0</field>
-		<field name="cache_read_rate">0.3</field>
-		<field name="cache_write_rate">3.75</field>
+		<field name="input_rate">0.1</field>
+		<field name="output_rate">0.5</field>
+		<field name="cache_read_rate">0.01</field>
+		<field name="cache_write_rate">0.125</field>
 		<field name="currency">USD</field>
 	</record>
 
@@ -474,45 +403,106 @@
 		<field name="currency">USD</field>
 	</record>
 
-	<record id="model_claude_haiku_3_5" model="muk_ai.model">
-		<field name="name">Claude Haiku 3.5 (retired)</field>
-		<field name="provider_id" ref="provider_anthropic"/>
-		<field name="technical_name">claude-haiku-3-5</field>
-		<field name="context_window">200000</field>
-		<field name="input_rate">0.8</field>
-		<field name="output_rate">4.0</field>
-		<field name="cache_read_rate">0.08</field>
-		<field name="cache_write_rate">1.0</field>
-		<field name="currency">USD</field>
-		<field name="active" eval="False"/>
-	</record>
-
-	<record id="model_claude_3_7_sonnet" model="muk_ai.model">
-		<field name="name">Claude Sonnet 3.7 (deprecated)</field>
-		<field name="provider_id" ref="provider_anthropic"/>
-		<field name="technical_name">claude-3-7-sonnet</field>
-		<field name="context_window">200000</field>
-		<field name="reasoning_efforts" eval="['minimal', 'low', 'medium', 'high', 'xhigh', 'max']"/>
-		<field name="reasoning_effort_default">medium</field>
-		<field name="input_rate">3.0</field>
-		<field name="output_rate">15.0</field>
-		<field name="cache_read_rate">0.3</field>
-		<field name="cache_write_rate">3.75</field>
-		<field name="currency">USD</field>
-		<field name="active" eval="False"/>
-	</record>
-
 	<record id="provider_anthropic" model="muk_ai.provider">
-		<field name="default_model_id" ref="model_claude_sonnet_4_6"/>
+		<field name="default_chat_model_id" ref="model_claude_sonnet_5_5"/>
 	</record>
 
 	<!-- Google -->
+
+	<record id="model_gemini_4_hydrogen" model="muk_ai.model">
+		<field name="name">Gemini 4 Hydrogen</field>
+		<field name="provider_id" ref="provider_google"/>
+		<field name="technical_name">gemini-4-hydrogen</field>
+		<field name="context_window">1048576</field>
+		<field name="reasoning_efforts" eval="['low', 'medium', 'high', 'xhigh']"/>
+		<field name="input_rate">1.5</field>
+		<field name="output_rate">7.5</field>
+		<field name="cache_read_rate">0.075</field>
+		<field name="currency">USD</field>
+	</record>
+
+	<record id="model_gemini_4_neon" model="muk_ai.model">
+		<field name="name">Gemini 4 Neon</field>
+		<field name="provider_id" ref="provider_google"/>
+		<field name="technical_name">gemini-4-neon</field>
+		<field name="context_window">1048576</field>
+		<field name="reasoning_efforts" eval="['low', 'medium', 'high', 'xhigh']"/>
+		<field name="input_rate">3.0</field>
+		<field name="output_rate">15.0</field>
+		<field name="cache_read_rate">0.15</field>
+		<field name="currency">USD</field>
+	</record>
+
+	<record id="model_gemini_4_carbon" model="muk_ai.model">
+		<field name="name">Gemini 4 Carbon</field>
+		<field name="provider_id" ref="provider_google"/>
+		<field name="technical_name">gemini-4-carbon</field>
+		<field name="context_window">1048576</field>
+		<field name="notes">Rates apply through 2026-11-30. From 2026-12-01 Google bills $4.00 input, $20.00 output and $0.20 cached input per million tokens.</field>
+		<field name="reasoning_efforts" eval="['low', 'medium', 'high']"/>
+		<field name="input_rate">2.0</field>
+		<field name="output_rate">10.0</field>
+		<field name="cache_read_rate">0.1</field>
+		<field name="currency">USD</field>
+	</record>
+
+	<record id="model_gemini_4_argon" model="muk_ai.model">
+		<field name="name">Gemini 4 Argon</field>
+		<field name="provider_id" ref="provider_google"/>
+		<field name="technical_name">gemini-4-argon</field>
+		<field name="context_window">1048576</field>
+		<field name="notes">Rates apply through 2026-11-30. From 2026-12-01 Google bills $4.00 input, $20.00 output and $0.20 cached input per million tokens.</field>
+		<field name="reasoning_efforts" eval="['low', 'medium', 'high']"/>
+		<field name="input_rate">2.0</field>
+		<field name="output_rate">10.0</field>
+		<field name="cache_read_rate">0.1</field>
+		<field name="currency">USD</field>
+	</record>
+
+	<record id="model_gemini_3_8_flash" model="muk_ai.model">
+		<field name="name">Gemini 3.8 Flash</field>
+		<field name="provider_id" ref="provider_google"/>
+		<field name="technical_name">gemini-3.8-flash</field>
+		<field name="context_window">1048576</field>
+		<field name="notes">Promotional pricing through 2026-12-31. From 2027-01-01 Google bills $1.50 input, $7.50 output and $0.15 cached input per million tokens.</field>
+		<field name="reasoning_efforts" eval="['low', 'medium', 'high']"/>
+		<field name="input_rate">0.75</field>
+		<field name="output_rate">3.75</field>
+		<field name="cache_read_rate">0.075</field>
+		<field name="currency">USD</field>
+	</record>
+
+	<record id="model_gemini_3_6_flash" model="muk_ai.model">
+		<field name="name">Gemini 3.6 Flash</field>
+		<field name="provider_id" ref="provider_google"/>
+		<field name="technical_name">gemini-3.6-flash</field>
+		<field name="context_window">1048576</field>
+		<field name="notes">Promotional pricing through 2026-12-31. From 2027-01-01 Google bills $1.50 input, $7.50 output and $0.15 cached input per million tokens.</field>
+		<field name="reasoning_efforts" eval="['minimal', 'low', 'medium', 'high']"/>
+		<field name="input_rate">0.75</field>
+		<field name="output_rate">3.75</field>
+		<field name="cache_read_rate">0.075</field>
+		<field name="currency">USD</field>
+	</record>
+
+	<record id="model_gemini_3_5_flash_lite" model="muk_ai.model">
+		<field name="name">Gemini 3.5 Flash Lite</field>
+		<field name="provider_id" ref="provider_google"/>
+		<field name="technical_name">gemini-3.5-flash-lite</field>
+		<field name="context_window">1048576</field>
+		<field name="reasoning_efforts" eval="['minimal', 'low', 'medium', 'high']"/>
+		<field name="input_rate">0.3</field>
+		<field name="output_rate">2.5</field>
+		<field name="cache_read_rate">0.03</field>
+		<field name="currency">USD</field>
+	</record>
 
 	<record id="model_gemini_3_1_pro_preview" model="muk_ai.model">
 		<field name="name">Gemini 3.1 Pro Preview</field>
 		<field name="provider_id" ref="provider_google"/>
 		<field name="technical_name">gemini-3.1-pro-preview</field>
-		<field name="context_window">1000000</field>
+		<field name="context_window">1048576</field>
+		<field name="notes">Rates apply to prompts up to 200,000 tokens. Above that Google bills $4.00 input, $18.00 output and $0.40 cached input per million tokens.</field>
 		<field name="reasoning_efforts" eval="['low', 'medium', 'high']"/>
 		<field name="input_rate">2.0</field>
 		<field name="output_rate">12.0</field>
@@ -520,87 +510,31 @@
 		<field name="currency">USD</field>
 	</record>
 
-	<record id="model_gemini_3_5_flash" model="muk_ai.model">
-		<field name="name">Gemini 3.5 Flash</field>
+	<record id="model_gemini_nano_banana_2_1" model="muk_ai.model">
+		<field name="name">Nano Banana 2.1</field>
 		<field name="provider_id" ref="provider_google"/>
-		<field name="technical_name">gemini-3.5-flash</field>
-		<field name="context_window">1000000</field>
-		<field name="reasoning_efforts" eval="['low', 'high']"/>
-		<field name="input_rate">1.5</field>
-		<field name="output_rate">9.0</field>
-		<field name="cache_read_rate">0.15</field>
+		<field name="technical_name">gemini-nano-banana-2.1</field>
+		<field name="modality">image</field>
+		<field name="notes">Rate is for a 1K output image. Google bills $0.0504 at 2K and $0.113 at 4K.</field>
+		<field name="input_rate">0.0</field>
+		<field name="output_rate">0.0336</field>
 		<field name="currency">USD</field>
 	</record>
 
-	<record id="model_gemini_3_1_flash_lite" model="muk_ai.model">
-		<field name="name">Gemini 3.1 Flash Lite</field>
+	<record id="model_gemini_3_1_flash_image" model="muk_ai.model">
+		<field name="name">Gemini 3.1 Flash Image</field>
 		<field name="provider_id" ref="provider_google"/>
-		<field name="technical_name">gemini-3.1-flash-lite</field>
-		<field name="context_window">1000000</field>
-		<field name="reasoning_efforts" eval="['low', 'high']"/>
-		<field name="input_rate">0.25</field>
-		<field name="output_rate">1.5</field>
-		<field name="cache_read_rate">0.025</field>
-		<field name="currency">USD</field>
-	</record>
-
-	<record id="model_gemini_3_flash_preview" model="muk_ai.model">
-		<field name="name">Gemini 3 Flash Preview</field>
-		<field name="provider_id" ref="provider_google"/>
-		<field name="technical_name">gemini-3-flash-preview</field>
-		<field name="context_window">1000000</field>
-		<field name="reasoning_efforts" eval="['low', 'high']"/>
-		<field name="input_rate">0.5</field>
-		<field name="output_rate">3.0</field>
-		<field name="currency">USD</field>
-	</record>
-
-	<record id="model_gemini_2_5_pro" model="muk_ai.model">
-		<field name="name">Gemini 2.5 Pro</field>
-		<field name="provider_id" ref="provider_google"/>
-		<field name="technical_name">gemini-2.5-pro</field>
-		<field name="context_window">2000000</field>
-		<field name="input_rate">1.25</field>
-		<field name="output_rate">10.0</field>
-		<field name="cache_read_rate">0.31</field>
-		<field name="currency">USD</field>
-	</record>
-
-	<record id="model_gemini_2_5_flash" model="muk_ai.model">
-		<field name="name">Gemini 2.5 Flash</field>
-		<field name="provider_id" ref="provider_google"/>
-		<field name="technical_name">gemini-2.5-flash</field>
-		<field name="context_window">1000000</field>
-		<field name="input_rate">0.30</field>
-		<field name="output_rate">2.50</field>
-		<field name="cache_read_rate">0.075</field>
-		<field name="currency">USD</field>
-	</record>
-
-	<record id="model_gemini_2_5_flash_lite" model="muk_ai.model">
-		<field name="name">Gemini 2.5 Flash Lite</field>
-		<field name="provider_id" ref="provider_google"/>
-		<field name="technical_name">gemini-2.5-flash-lite</field>
-		<field name="context_window">1000000</field>
-		<field name="input_rate">0.10</field>
-		<field name="output_rate">0.40</field>
-		<field name="cache_read_rate">0.025</field>
-		<field name="currency">USD</field>
-	</record>
-
-	<record id="model_gemini_2_5_flash_image" model="muk_ai.model">
-		<field name="name">Gemini 2.5 Flash Image</field>
-		<field name="provider_id" ref="provider_google"/>
-		<field name="technical_name">gemini-2.5-flash-image</field>
-		<field name="context_window">1000000</field>
-		<field name="input_rate">0.30</field>
-		<field name="output_rate">2.50</field>
-		<field name="cache_read_rate">0.075</field>
+		<field name="technical_name">gemini-3.1-flash-image</field>
+		<field name="modality">image</field>
+		<field name="notes">Rate is for a 1K output image. Google bills $0.045 at 0.5K, $0.101 at 2K and $0.151 at 4K, plus the text prompt at $0.50 input and $3.00 output per million tokens.</field>
+		<field name="input_rate">0.0</field>
+		<field name="output_rate">0.067</field>
 		<field name="currency">USD</field>
 	</record>
 
 	<record id="provider_google" model="muk_ai.provider">
-		<field name="default_model_id" ref="model_gemini_3_5_flash"/>
+		<field name="default_chat_model_id" ref="model_gemini_4_hydrogen"/>
+		<field name="default_image_model_id" ref="model_gemini_nano_banana_2_1"/>
 	</record>
 
 </odoo>

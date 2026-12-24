@@ -1,4 +1,6 @@
 import { describe, expect, test } from '@odoo/hoot';
+import { click, queryAllProperties } from '@odoo/hoot-dom';
+import { animationFrame } from '@odoo/hoot-mock';
 import {
     mockService,
     mountWithCleanup,
@@ -83,7 +85,7 @@ test('ChatWindow mounts and loads the session through use_ai_session', async () 
     expect(window_.session.state.name).toBe('Popout');
 });
 
-test('costPill uses formatted cost + USD tooltip', async () => {
+test('focusing an artifact in the floating window is a harmless no-op', async () => {
     registerMocks();
     const window_ = await mountWithCleanup(ChatWindow, {
         props: {
@@ -93,9 +95,13 @@ test('costPill uses formatted cost + USD tooltip', async () => {
             onToggleMinimized: () => {},
         },
     });
-    const pill = window_.costPill;
-    expect(pill.label).toBe('0.0025');
-    expect(String(pill.tooltip)).toMatch(/USD/);
+    window_.session.focusArtifact('sources', 'web:1');
+    await animationFrame();
+    expect(window_.session.state.artifactsFocus).toEqual({
+        tab: 'sources',
+        itemId: 'web:1',
+    });
+    expect('.mk_artifacts_panel').toHaveCount(0);
 });
 
 test('approvalPill reflects session.state.effectiveApprovalMode', async () => {
@@ -161,6 +167,67 @@ test('renderedTurns reads from the session log', async () => {
     ];
     const turns = window_.renderedTurns;
     expect(turns.map((t) => t.role)).toEqual(['user', 'assistant']);
+});
+
+test('an empty chat names its agent and sends the suggestion picked', async () => {
+    registerMocks();
+    const window_ = await mountWithCleanup(ChatWindow, {
+        props: {
+            sessionId: 11,
+            minimized: false,
+            onClose: () => {},
+            onToggleMinimized: () => {},
+        },
+    });
+    Object.assign(window_.session.state, {
+        agentId: 1,
+        agentName: 'General',
+        agents: [
+            {
+                id: 1,
+                name: 'General',
+                suggestions: [{ label: 'pipeline', prompt: 'Show my pipeline' }],
+            },
+        ],
+    });
+    const sent = [];
+    window_.session.onSend = () => sent.push(window_.session.state.input);
+    await animationFrame();
+    expect('.mk_empty_inline').toHaveText(/^General/);
+    expect('.mk_suggestion_preview').toHaveText('Show my pipeline');
+    await click('.mk_suggestion');
+    expect(sent).toEqual(['Show my pipeline']);
+});
+
+test('the images a tool returns show in the chat beside its card', async () => {
+    registerMocks();
+    const window_ = await mountWithCleanup(ChatWindow, {
+        props: {
+            sessionId: 11,
+            minimized: false,
+            onClose: () => {},
+            onToggleMinimized: () => {},
+        },
+    });
+    window_.session.state.events = [
+        { kind: 'user_message', content: 'Show me', attachments: [] },
+        { kind: 'tool_call', call_id: 'c1', name: 'render_preview', arguments: '{}' },
+        { kind: 'tool_result', call_id: 'c1', result: '{"text": "Captured"}' },
+        {
+            kind: 'tool_images',
+            call_id: 'c1',
+            images: [
+                { url: '/web/image/7', name: 'desktop.png' },
+                { url: '/web/image/8', name: 'mobile.png' },
+            ],
+        },
+    ];
+    await animationFrame();
+    expect(queryAllProperties('.mk_tool_images img', 'alt')).toEqual([
+        'desktop.png',
+        'mobile.png',
+    ]);
+    expect('.mk_tool_images a[href="/web/image/8"]').toHaveCount(1);
 });
 
 test('viewContextLabel falls back to empty when no pinned context', async () => {

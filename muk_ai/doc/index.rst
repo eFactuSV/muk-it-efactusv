@@ -15,7 +15,7 @@ approval gate for risky writes, per-agent tool filters, read-only
 scope enforcement, multimodal attachments (images, PDFs, text files),
 lazy tool loading with a per-agent essentials list, agent suggestion
 prompts, field history versioning, and a prebuilt catalog of current
-GPT-5.x / Claude 4.x–5 / Gemini 2.5–3.x models with input, output and
+GPT-5.x/6 / Claude 4.x–5 / Gemini 3.x–4 models with input, output and
 cache (read + write) pricing and per-model reasoning-effort tiers.
 
 It is also the foundation for the rest of the MuK AI suite: the
@@ -51,7 +51,7 @@ Everything lives under **MuK AI** in the app menu:
 - **Chat** — the main client action (also reachable at ``/odoo/ai``).
 - **Agents** — named presets (system prompt, model, tool filter,
   approval mode, suggestions).
-- **Reports** *(system)* — Sessions, Tool Logs, Approval Log.
+- **Reports** *(system)* — Sessions, Tool Logs, Approval Logs.
 - **MCP** *(system)* — the underlying tool Registry and Playground
   from ``muk_mcp``.
 - **Configuration** *(system)* — Providers, Models, Spaces.
@@ -76,6 +76,13 @@ Configuration
   fresh worker.
 - **Cost Limit** — maximum spend per user turn in the model's price
   currency (``0`` disables).
+- **Monthly Budget** — maximum spend per calendar month of all users
+  together and of each user (``0`` disables). A user's own budget, set in
+  *MuK AI > Configuration > Budgets*, replaces the one per user. A chat that
+  reaches a budget stops with an error; *MuK AI > Reports > Usage* shows the
+  spend per user, purpose and month.
+- **Delete Old Usage** — the months of usage kept besides the current one
+  (default ``6``).
 
 The same page lists the installable **MuK AI extensions** (MCP,
 Compatible Providers, Mistral, Schedule, Skills, Voice, Workflows) as
@@ -89,8 +96,14 @@ One record per provider implementation (``openai``, ``anthropic``,
 ``google``). Fields:
 
 - **API Key** — authentication token for this provider.
-- **Default Model** — ``muk_ai.model`` used when an agent does not
-  specify one.
+- **Default Chat Model** — ``muk_ai.model`` used when an agent does not
+  specify one. The chat default of the company default provider (else
+  the first active provider by sequence that has one) is the global
+  default.
+- **Default Image Model** — the image model serving agents that leave
+  their image model empty. The pinned provider of the agent leads, then
+  its chat provider, then the company default provider, then the other
+  providers in list order.
 - **Max Tokens** — completion-token cap per request (default
   ``4096``).
 - **Request Timeout** — HTTP timeout in seconds (default ``60``).
@@ -106,22 +119,31 @@ leaving the page.
 
 **Models — MuK AI > Configuration > Models**
 
-The model catalog ships prefilled with current API-available SKUs — the
-GPT-5.x family (5, 5.1, 5.2, 5.4 + Pro, 5.5 + Pro, and the 5.6 Sol /
-Terra / Luna tiers), GPT-4.1 family, GPT-4o and the o-series; Claude
-(Opus 4.x through 4.8, Sonnet 4.x and Sonnet 5, Haiku, Fable 5); and
-Gemini (2.5 Pro/Flash/Flash-Lite/Flash-Image plus the 3.x previews).
+The model catalog ships prefilled with current API-available SKUs —
+the GPT-6 family (6.2 Astra / Sol, 6.1 Terra, 6 Astra / Luna), the
+GPT-5.x family (5.2, 5.4 + Pro / Mini, 5.5 + Pro and the 5.6 Sol / Terra
+/ Luna tiers) and GPT Image 2.6; Claude (Opus 4.6 through 5.5, Sonnet
+4.6 through 5.5, Haiku 4.5 and 5.5, Fable 5 through 5.2); and Gemini
+(the 4 Hydrogen / Neon / Carbon / Argon tiers, the 3.x Flash and Pro
+tiers and Nano Banana 2.1).
+Retired SKUs are dropped as the vendors shut them down, so the list
+stays callable rather than historical.
 Each record carries:
 
 - **Technical Name** — API id (``gpt-5.2``, ``claude-sonnet-5``,
-  ``gemini-3.5-flash``, …).
+  ``gemini-3.6-flash``, …).
 - **Provider** — the parent ``muk_ai.provider``.
-- **Context Window** — used for the colour-coded meter in the chat.
-- **Input / Output Rate** and **Cache Read / Cache Write Rate** — USD
-  per 1M tokens. Input is split into fresh, cache-read and cache-write
-  tokens so prompt-cached turns are billed at their real (much lower)
-  cost; the rates drive the per-session cost display and the usage
-  pivot.
+- **Modality** — ``Chat`` or ``Image``; decides which rates apply and
+  how usage is billed. The same technical name may be catalogued once
+  per modality when the provider prices them apart.
+- **Context Window** — chat only; used for the colour-coded meter in
+  the chat.
+- **Input / Output Rate** and **Cache Read / Cache Write Rate** —
+  quoted in the **Rate Unit** shown beside them: per 1M tokens for
+  chat, per image for image output. Chat input is split into fresh,
+  cache-read and cache-write tokens so prompt-cached turns are billed
+  at their real (much lower) cost; the rates drive the per-session cost
+  display and the usage pivot.
 - **Supported Reasoning Efforts** / **Default Reasoning Effort** — the
   thinking tiers this model accepts (see *Reasoning effort* under
   Agents); models without a thinking knob leave these empty.
@@ -173,6 +195,25 @@ duplicated per user and matching chats appear retroactively.
 Administrators manage every space under
 *MuK AI > Configuration > Spaces*.
 
+**Read-only sharing**
+
+A chat belongs to the person who started it, but it can be handed
+around to be read. The line above the composer names who can read the
+current chat and opens a picker of colleagues to add or drop. Everyone
+you pick sees the whole transcript — every tool call, every answer,
+exactly as it ran — and nothing else: the composer states that the chat
+is read only instead of offering an input, and the agent, the approval
+mode, rewind, branch and regenerate are all withheld. The same holds in
+the popped-out window, and add-ons inherit it, so a shared chat cannot
+be steered from anywhere. A reader watches the answer arrive as it is
+written: a chat streams on a channel of its own, which the server hands
+out only to the people allowed to read it, so their transcript and their
+chat list keep up on their own. Reading is granted by a record rule of its
+own, so an administrator keeps their usual access and nobody else gains
+any. A system space, *Shared with Me*, collects everything shared with
+you. Handing a chat over to someone else leaves you on the list as a
+reader, so work you started stays visible.
+
 **Source citations**
 
 When the assistant reads data to answer, what it relied on is
@@ -220,10 +261,10 @@ it into view, ``Esc`` closes.
 **Notifications**
 
 Sessions that finish or need you while you are elsewhere signal you.
-The MuK AI systray icon carries a live running dot whenever a session
-is running or waiting, plus a red count of sessions awaiting your
-attention; unread sessions are marked and sorted to the top in both the
-systray dropdown and the chat sidebar. Users on the *inbox*
+The MuK AI systray icon turns a ring while a chat is running, shows an
+amber dot while something needs you, and counts the unread chats; unread
+sessions are marked and sorted to the top in both the systray dropdown
+and the chat sidebar. Users on the *inbox*
 notification preference also get completion notices as web push and
 Enterprise mobile (OCN) push. Opening the session clears the flag.
 
@@ -243,11 +284,28 @@ proposed JSON arguments, and three buttons:
 - **Reject** — returns a ``rejected_by_user`` tool output so the model
   can recover (clarify, propose a safer alternative).
 
-Every decision is recorded under *MuK AI > Reports > Approval Log*
+Every decision is recorded under *MuK AI > Reports > Approval Logs*
 with the proposed vs. executed arguments. Per-agent **Approval Mode**
 lets unattended agents skip the prompt (``Never ask``). Approvals do
 not persist across sessions — each new session starts with an empty
-allow-list.
+allow-list. A decided approval folds into one line that opens the card
+again. A text written in another language, or in several at once, names
+the language next to the field.
+
+**Needs you**
+
+The robot menu lists what waits for you: the questions and approvals of
+your chats, and what other apps add. A single record change is approved
+or rejected right there, anything else opens where it lives. On a record
+the menu offers to ask about it, with its actions as chips. The *Waiting
+for You* space collects the chats waiting for an answer.
+
+**Generated images**
+
+An agent with *Images* draws with its image model, and can start from
+images already in the chat, such as a product photo to restage. Every
+generated image is stored flagged as AI generated, and a PNG also carries
+the IPTC digital source type *trainedAlgorithmicMedia* in its metadata.
 
 **View context**
 
@@ -282,11 +340,14 @@ icon. Images render inline, PDFs and text files show as pills. On
 send, every attachment is streamed to the active provider as a native
 content block — ``input_image`` / ``input_file`` for OpenAI Responses,
 ``image`` / ``document`` blocks for Anthropic Messages, inline base64
-for Gemini, inline text for small ``.txt`` / ``.csv`` / ``.md`` files.
-Accepted types: PNG, JPEG, WebP, GIF, PDF, plain text, CSV, Markdown.
-Capped at 128 MiB per file with oversize and unknown-type uploads
-rejected server-side. Text files are inlined and truncated past
-256 KiB.
+for Gemini, inline text for text files and Office documents.
+Accepted types: PNG, JPEG, WebP, GIF, PDF, any text file (CSV,
+Markdown, JSON, XML, source code, HTML pages with their scripts left
+out, emails), and Word, Excel, PowerPoint and OpenDocument files, whose
+text is read. A file of an unknown type whose content is text is read
+as plain text. Capped at 128 MiB per file with oversize and
+unknown-type uploads rejected server-side. Text is inlined and
+truncated past 256 KiB.
 
 **Human-in-the-loop**
 
@@ -322,10 +383,26 @@ Start a message with ``/`` to open a pop-up of available commands:
 Open *MuK AI > Agents*. An agent is a named preset:
 
 - **System Prompt** — rendered with inline-template placeholders
-  (``{{ user.name }}``, ``{{ company.name }}``, ``{{ today }}``,
-  ``{{ approval_mode }}``) at session start and on ``/compact``.
-- **Model** — optional override; blank falls back to the provider
-  default.
+  (``{{ user.name }}``, ``{{ company.name }}``) at session start and on
+  ``/compact``. The **Insert Field** button picks a field of a variable
+  and adds its placeholder at the cursor. The date, the user, the
+  language, the company and the approval mode are stated in a runtime
+  block that follows the prompt; a value that differs per user or per
+  day keeps the text after it from being cached, so it belongs late in
+  the prompt.
+- **Provider** — pin the agent to a vendor without naming an exact
+  model. Every modality then prefers that provider's default and only
+  falls back elsewhere when it catalogues no model of that kind, so an
+  agent pinned to Anthropic still draws images. Blank follows the
+  company default provider.
+- **Chat Model** — optional override of the pinned provider; blank
+  falls back to the default chat model of the pin, else of the company
+  default provider. The picker is limited to the pinned provider when
+  one is set.
+- **Image Model**, **TTS Model**, **STT Model** — the per-modality
+  overrides, grouped with the chat model since they answer the same
+  question. Each placeholder names the model an empty picker resolves
+  to, so the fallback is never a guess.
 - **Reasoning Effort** — how hard the model thinks before answering:
   ``Minimal``, ``Low``, ``Medium``, ``High``, ``Extra High`` or
   ``Maximum``; blank uses the model's default. Only the tiers the model
@@ -333,11 +410,17 @@ Open *MuK AI > Agents*. An agent is a named preset:
   thinking knob. A requested tier above what the model allows is clamped
   to the nearest supported one, and a provider that still rejects it is
   retried without the effort so the answer is always served.
-- **Provider-native toggles** — enable the active provider's web
-  search, image generation and code interpreter tools when the
-  provider supports them.
-- **Read-only** — enforced server-side through the MCP scope check,
-  not just a prompt instruction.
+- **Capabilities** — **Web Search** as an explicit route (``Off``,
+  ``Automatic``, ``Provider Built-in`` or ``Search Backend``),
+  **Image Generation** and **Code Interpreter**. ``Automatic`` prefers a configured backend and
+  falls back to the vendor connector; the two explicit routes are never
+  substituted. A capability nothing can serve stays selected and the
+  alert above the form names the one setting that repairs it —
+  including a tool filter that hides ``web_search`` or
+  ``generate_image``.
+- **Restrict to Read-only Tools** — on the *Tools* page next to the
+  pickers it interacts with; enforced server-side through the MCP scope
+  check, not just a prompt instruction.
 - **Tool Filter** — whitelist of MCP tool names the agent may call
   (empty = all tools allowed).
 - **Essential Tools** — names that ship with full schemas at session
@@ -421,9 +504,9 @@ override.
 Runtime context block
 =====================
 
-Alongside the agent's system prompt and ``<available_tools>`` list,
-each session injects a short ``<runtime>`` block stating the current
-Odoo version, today's date, the user (id, timezone), the company
+After the agent's system prompt and ``<available_tools>`` list, each
+session appends a short ``<runtime>`` block stating the current Odoo
+version, today's date, the user (id, timezone, language), the company
 (id), the active approval mode, and — when relevant — the list of
 companies the user can access (with a hint to pass
 ``allowed_company_ids`` for cross-company searches). This means the
@@ -449,7 +532,7 @@ there is one source of truth and no config drift.
 +---------------+-----------+---------------------------------------------------------------------------+
 | ``anthropic`` | SSE       | Messages API; in-dispatcher adapter for ``tool_use`` / ``tool_result``    |
 +---------------+-----------+---------------------------------------------------------------------------+
-| ``google``    | SSE       | Gemini ``streamGenerateContent``; native image generation and grounding   |
+| ``google``    | SSE       | Gemini ``streamGenerateContent``; grounding; images ``generateContent``   |
 +---------------+-----------+---------------------------------------------------------------------------+
 
 All three providers emit the same on-delta events (``text``,
@@ -526,7 +609,6 @@ Create a new addon (do not modify ``muk_ai``). Subclass
             on_delta=None,
             model=None,
             enable_web_search=False,
-            enable_image_generation=False,
             enable_code_interpreter=False,
             extra=None,
         ):

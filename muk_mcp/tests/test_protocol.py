@@ -18,6 +18,55 @@ class TestProtocol(common.TransactionCase):
         self.assertEqual(result['result'], {'foo': 'bar'})
         self.assertNotIn('error', result)
 
+    def test_make_result_envelope_names_the_result_type(self):
+        envelope = protocol.make_result_envelope(
+            {'foo': 'bar'},
+            version.get_profile(version.MCP_VERSION_2026_07_28),
+            'tools/call',
+        )
+        self.assertEqual(envelope['resultType'], 'complete')
+        self.assertEqual(envelope['foo'], 'bar')
+
+    def test_make_result_envelope_leaves_an_earlier_revision_untouched(self):
+        result = {'foo': 'bar'}
+        self.assertEqual(
+            protocol.make_result_envelope(
+                result,
+                version.get_profile(version.MCP_VERSION_2025_11_25),
+                'tools/list',
+            ),
+            result,
+        )
+
+    def test_make_result_envelope_carries_the_caching_hints(self):
+        envelope = protocol.make_result_envelope(
+            {'tools': []},
+            version.get_profile(version.MCP_VERSION_2026_07_28),
+            'tools/list',
+        )
+        self.assertEqual(envelope['cacheScope'], 'private')
+        self.assertGreaterEqual(envelope['ttlMs'], 0)
+
+    def test_make_result_envelope_carries_no_hints_for_an_uncacheable_method(self):
+        envelope = protocol.make_result_envelope(
+            {'content': []},
+            version.get_profile(version.MCP_VERSION_2026_07_28),
+            'tools/call',
+        )
+        self.assertNotIn('ttlMs', envelope)
+        self.assertNotIn('cacheScope', envelope)
+
+    def test_make_result_envelope_carries_the_server_identity(self):
+        envelope = protocol.make_result_envelope(
+            {'tools': []},
+            version.get_profile(version.MCP_VERSION_2026_07_28),
+            'tools/list',
+        )
+        self.assertEqual(
+            envelope['_meta'][version.META_SERVER_INFO],
+            protocol.make_server_info(),
+        )
+
     def test_make_jsonrpc_error(self):
         result = protocol.make_jsonrpc_error(
             mcp_common.JSONRPC_METHOD_NOT_FOUND,

@@ -1,13 +1,36 @@
-import { describe, expect, test } from '@odoo/hoot';
+import { afterEach, describe, expect, test } from '@odoo/hoot';
 import { click, queryFirst, resize, waitUntil } from '@odoo/hoot-dom';
 import { animationFrame } from '@odoo/hoot-mock';
-import { mockService, mountWithCleanup, onRpc } from '@web/../tests/web_test_helpers';
+import { Component, xml } from '@odoo/owl';
+import {
+    contains,
+    mockService,
+    mountWithCleanup,
+    onRpc,
+} from '@web/../tests/web_test_helpers';
 import { defineMailModels } from '@mail/../tests/mail_test_helpers';
 
 import { AIChat } from '@muk_ai/chat/chat';
+import { turnBuilders, turnRenderers } from '@muk_ai/chat/session/turns';
 
 describe.current.tags('muk_ai');
 defineMailModels();
+
+class ProbeTurn extends Component {
+    static template = xml`<div class="mk_probe_turn" t-esc="props.turn.label"/>`;
+    static props = {
+        turn: { type: Object },
+        session: { type: Object },
+    };
+}
+
+afterEach(() => {
+    for (const category of [turnBuilders, turnRenderers]) {
+        if (category.contains('probe')) {
+            category.remove('probe');
+        }
+    }
+});
 
 const SESSION_RECORD = {
     id: 7,
@@ -51,16 +74,20 @@ function snapshotWith(events) {
     };
 }
 
-function baseMocks({ events = [], record = {} } = {}) {
+function baseMocks({ events = [], record = {}, snapshot = {} } = {}) {
     onRpc('muk_ai.session', 'search_read', () => [
         { id: 7, name: 'Demo', state: 'done', create_date: '2026-04-20 10:00:00' },
     ]);
     onRpc('muk_ai.session', 'read', ({ args }) => [
         { ...SESSION_RECORD, ...record, id: args[0][0] },
     ]);
-    onRpc('muk_ai.session', 'get_snapshot', () => snapshotWith(events));
+    onRpc('muk_ai.session', 'get_snapshot', () => ({
+        ...snapshotWith(events),
+        ...snapshot,
+    }));
     onRpc('muk_ai.agent', 'search_read', () => []);
     onRpc('muk_ai.space', 'fetch_spaces', () => []);
+    onRpc('muk_ai.space', 'fetch_general_domain', () => [['space_id', '=', false]]);
     const opened = [];
     mockService('muk_ai.chat_window', {
         state: { windows: [] },
@@ -259,14 +286,70 @@ test('an ask block switches between the human and technical view', async () => {
     expect(chat.state.askViews.c9).toBe('human');
 });
 
+test('a multiple choice question ticks its options and sends them in their order', async () => {
+    onRpc('muk_ai.session', 'answer', ({ args }) => {
+        expect.step(args[1]);
+        return { ...snapshotWith([]), state: 'running' };
+    });
+    const waiting = {
+        state: 'waiting',
+        pending_ask: { kind: 'question', call_id: 'c3' },
+    };
+    await mountChat({
+        events: [
+            {
+                event_id: 3,
+                kind: 'ask_user',
+                call_id: 'c3',
+                text: 'Which categories should the mega menu show?',
+                options: ['Furniture', 'Lighting', 'Decor'],
+                resolution: 'multiple',
+            },
+        ],
+        record: waiting,
+        snapshot: waiting,
+    });
+    for (const option of ['Decor', 'Lighting', 'Furniture', 'Lighting']) {
+        await contains(`.mk_ask_option:contains(${option})`).click();
+    }
+    expect.verifySteps([]);
+    expect('.mk_ask_option input:checked').toHaveCount(2);
+    await contains('.mk_ask_send').click();
+    expect.verifySteps(['Furniture, Decor']);
+});
+
 test('a session owned by somebody else is read only', async () => {
     const { chat } = await mountChat({ record: { user_id: [4242, 'Someone'] } });
-    expect(chat.isOwner).toBe(false);
-    expect(chat.canSend).toBe(false);
-    expect(chat.canAttach).toBe(false);
-    expect(chat.canStop).toBe(false);
-    expect(chat.composerDisabled).toBe(true);
-    expect(String(chat.inputPlaceholder)).toMatch(/Read only/);
+    const session = chat.session;
+    expect(session.state.readonly).toBe(true);
+    expect(session.canWrite()).toBe(false);
+    expect(session.canSend()).toBe(false);
+    expect(session.canAttach()).toBe(false);
+    expect(session.canStop()).toBe(false);
+    expect(session.canRegenerate()).toBe(false);
+    expect(queryFirst('.mk_composer_readonly')).not.toBe(null);
+    expect(queryFirst('.mk_composer_row')).toBe(null);
+});
+
+test('every write action of a read-only session is a no-op', async () => {
+    const { chat } = await mountChat({ record: { user_id: [4242, 'Someone'] } });
+    let calls = 0;
+    onRpc('muk_ai.session', 'set_approval_mode', () => {
+        calls++;
+        return snapshotWith([]);
+    });
+    onRpc('muk_ai.session', 'write', () => {
+        calls++;
+        return true;
+    });
+    chat.session.state.input = 'take over';
+    await chat.session.onSend();
+    await chat.session.cycleApprovalMode();
+    await chat.session.onSetAgent(3);
+    await chat.session.onRegenerate();
+    await animationFrame();
+    expect(calls).toBe(0);
+    expect(chat.session.state.events).toHaveLength(0);
 });
 
 test('popping out on a small screen opens the full-page action instead', async () => {
@@ -281,24 +364,48 @@ test('popping out on a small screen opens the full-page action instead', async (
     expect(actions[0][1].additionalContext).toEqual({ default_session_id: 7 });
 });
 
-test('the context gauge colours by fill ratio', async () => {
-    const { chat } = await mountChat();
-    chat.session.state.contextWindow = 8000;
-    chat.session.state.lastInputTokens = 1000;
-    expect(chat.contextClass).toBe('mk_context_green');
-    chat.session.state.lastInputTokens = 6000;
-    expect(chat.contextPercent).toBe(75);
-    expect(chat.contextClass).toBe('mk_context_amber');
-    chat.session.state.lastInputTokens = 7600;
-    expect(chat.contextClass).toBe('mk_context_red');
-    chat.session.state.contextWindow = 0;
-    expect(chat.contextPercent).toBe(0);
-    expect(String(chat.contextTooltip)).toMatch(/Context window/);
+test('a registered builder and renderer draw an event kind the core does not know', async () => {
+    turnBuilders.add('probe', (entry) => ({ role: 'probe', label: entry.label }), {
+        force: true,
+    });
+    turnRenderers.add('probe', ProbeTurn, { force: true });
+    await mountChat({ events: [{ event_id: 1, kind: 'probe', label: 'hello' }] });
+    expect('.mk_probe_turn').toHaveCount(1);
+    expect('.mk_probe_turn').toHaveText('hello');
+    expect('.mk_turn_assistant').toHaveCount(0);
 });
 
-test('the resume countdown is empty until a resume time is known', async () => {
-    const { chat } = await mountChat();
-    expect(chat.resumeRelativeText).toBe('');
-    chat.session.state.resumeAt = new Date(Date.now() + 120000).toISOString();
-    expect(String(chat.resumeRelativeText)).toMatch(/resumes in/);
+test('focusing an artifact opens the hidden panel on the wanted tab', async () => {
+    const { chat } = await mountChat({
+        events: [
+            {
+                event_id: 1,
+                kind: 'user_message',
+                content: 'hi',
+                attachments: [{ id: 2, filename: 'a.png', mimetype: 'image/png' }],
+            },
+            {
+                event_id: 3,
+                kind: 'tool_result',
+                call_id: 'c1',
+                result: '{}',
+                sources: [
+                    {
+                        id: 'web:1',
+                        type: 'web',
+                        url: 'https://example.com',
+                        title: 'Example',
+                        domain: 'example.com',
+                    },
+                ],
+            },
+        ],
+    });
+    expect(chat.state.artifactsHidden).toBe(true);
+    chat.session.focusArtifact('sources', 'web:1');
+    await waitUntil(() =>
+        queryFirst('.mk_artifacts_tab.active')?.textContent.includes('Sources'),
+    );
+    expect(chat.state.artifactsHidden).toBe(false);
+    expect(chat.session.state.artifactsFocus).toBe(null);
 });

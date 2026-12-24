@@ -3,7 +3,7 @@ import json
 from unittest.mock import patch
 
 from odoo.exceptions import AccessError, UserError
-from odoo.tests import common
+from odoo.tests import common, tagged
 
 from odoo.addons.muk_mcp.core import tool as core_tool
 
@@ -46,6 +46,7 @@ TEST_REGISTRY = {
 }
 
 
+@tagged('post_install', '-at_install')
 class TestMcpDecoratorTool(common.TransactionCase):
 
     # ----------------------------------------------------------
@@ -114,6 +115,9 @@ class TestMcpDecoratorTool(common.TransactionCase):
         self.assertIn('mcp_test_write', names)
         echo_entry = next(t for t in tools if t['name'] == 'mcp_test_echo')
         self.assertEqual(echo_entry['description'], 'Echo back the provided text.')
+        hints = {tool['name']: tool['annotations']['readOnlyHint'] for tool in tools}
+        self.assertTrue(hints['mcp_test_echo'])
+        self.assertFalse(hints['mcp_test_write'])
         self.assertEqual(
             echo_entry['inputSchema']['properties']['text']['type'], 'string',
         )

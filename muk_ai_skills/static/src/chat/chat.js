@@ -1,34 +1,31 @@
-import { useEffect } from '@odoo/owl';
+import { useEffect, useState } from '@odoo/owl';
 
-import { patch } from '@web/core/utils/patch';
 import { _t } from '@web/core/l10n/translation';
 import { useService } from '@web/core/utils/hooks';
 
-import { AIChat } from '@muk_ai/chat/chat';
-import { ChatWindow } from '@muk_ai/chat/window/chat_window';
+import { patchChatSurfaces } from '@muk_ai/chat/surfaces';
 import { formatError } from '@muk_ai/chat/utils';
-import { SLASH_COMMANDS } from '@muk_ai/chat/session/use_ai_session';
+import { allSlashCommands } from '@muk_ai/chat/session/use_ai_session';
 
 import { recordSkillUse } from '@muk_ai_skills/chat/recent_skills';
-import { findSkill, setSkills } from '@muk_ai_skills/chat/skill_cache';
-
-const BUILTIN_COMMAND_NAMES = new Set(
-    SLASH_COMMANDS.map((c) => c.name.replace(/^\//, '').toLowerCase()),
-);
+import { skillScopeSatisfied } from '@muk_ai_skills/chat/scope';
+import { findSkill, setSkills, skillStore } from '@muk_ai_skills/chat/skill_cache';
 
 /**
- * Resolve the skill a slash command head routes to, or null when a built-in
- * command of the same name exists. Built-in commands always take precedence so
- * a skill named like `help`/`clear`/`compact` cannot hijack the built-in.
+ * Resolve the skill a slash command head routes to, or null when a command of
+ * the same name exists. Commands always take precedence so a skill named like
+ * `help` or `remember` cannot hijack one. Read on every call, because an addon
+ * registers its commands as it loads.
  * @param {number} sessionId the session whose skills to search
  * @param {string} head the slash command head, without the leading slash
- * @returns {object|null} the matching skill, or null when a built-in wins
+ * @returns {object|null} the matching skill, or null when a command wins
  */
 export function resolveChatSkill(sessionId, head) {
-    if (BUILTIN_COMMAND_NAMES.has((head || '').toLowerCase())) {
+    const name = (head || '').toLowerCase();
+    if (allSlashCommands().some((c) => c.name.slice(1).toLowerCase() === name)) {
         return null;
     }
-    return findSkill(sessionId, head);
+    return findSkill(sessionId, name);
 }
 
 /**
@@ -41,13 +38,16 @@ export function resolveChatSkill(sessionId, head) {
 function installSkillRouting(component) {
     const orm = useService('orm');
     const session = component.session;
-    component.runSkill = async (name, userInput) => {
+    component.runSkill = async (name, userInput, attachments = []) => {
         try {
             const snapshot = await orm.call(
                 'muk_ai.session',
                 'invoke_skill_from_chat',
                 [session.state.sessionId, name],
-                { user_input: userInput || false },
+                {
+                    user_input: userInput || false,
+                    attachment_ids: attachments.map((attachment) => attachment.id),
+                },
             );
             recordSkillUse(name);
             session.applySnapshot(snapshot);
@@ -68,8 +68,9 @@ function installSkillRouting(component) {
             const rest = (match?.[2] || '').trim();
             const skill = resolveChatSkill(session.state.sessionId, head);
             if (skill) {
-                session.state.input = '';
-                await component.runSkill(skill.name, rest);
+                const attachments = session.state.pendingAttachments;
+                Object.assign(session.state, { input: '', pendingAttachments: [] });
+                await component.runSkill(skill.name, rest, attachments);
                 return;
             }
         }
@@ -106,18 +107,24 @@ function installSkillRouting(component) {
     );
 }
 
-/** Install skill slash-command routing on the main AI chat. */
-patch(AIChat.prototype, {
+patchChatSurfaces(() => ({
     setup() {
         super.setup();
+        this.skillState = useState(skillStore);
         installSkillRouting(this);
     },
-});
-
-/** Install skill slash-command routing on the chat window. */
-patch(ChatWindow.prototype, {
-    setup() {
-        super.setup();
-        installSkillRouting(this);
+    get suggestions() {
+        const { sessionId, viewContext } = this.session.state;
+        const own = (this.skillState[sessionId] || [])
+            .filter(
+                (skill) =>
+                    skill.models.length && skillScopeSatisfied(skill, viewContext),
+            )
+            .map((skill) => ({
+                label: skill.label,
+                preview: skill.description,
+                prompt: `/${skill.name}`,
+            }));
+        return own.length ? own : super.suggestions;
     },
-});
+}));

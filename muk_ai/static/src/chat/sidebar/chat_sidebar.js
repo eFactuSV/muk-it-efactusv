@@ -3,6 +3,7 @@ import { Component, useRef, useState } from '@odoo/owl';
 import { _t } from '@web/core/l10n/translation';
 import { browser } from '@web/core/browser/browser';
 import { ConfirmationDialog } from '@web/core/confirmation_dialog/confirmation_dialog';
+import { user } from '@web/core/user';
 import { useService } from '@web/core/utils/hooks';
 import { useSortable } from '@web/core/utils/sortable_owl';
 
@@ -11,6 +12,7 @@ import { SpaceDialog } from '@muk_ai/chat/sidebar/space_dialog';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const WIDTH_KEY = 'muk_ai.sidebar_width';
+const AUTOMATIC_KEY = 'muk_ai.sidebar_automatic_open';
 const WIDTH_MIN = 220;
 const WIDTH_MAX = 520;
 const WIDTH_DEFAULT = 272;
@@ -28,6 +30,14 @@ function storedWidth() {
 }
 
 /**
+ * Read whether the automatic section was left open.
+ * @returns {boolean} true when the user expanded it and never closed it again
+ */
+function storedAutomaticOpen() {
+    return browser.localStorage.getItem(AUTOMATIC_KEY) === '1';
+}
+
+/**
  * Sidebar listing spaces and chat sessions, with rename/delete actions.
  *
  * Chats can be dragged between spaces but never reordered, as they are
@@ -40,7 +50,6 @@ export class ChatSidebar extends Component {
         spaces: { type: Array, optional: true },
         spaceSessions: { type: Object, optional: true },
         spaceUnread: { type: Object, optional: true },
-        agents: { type: Array, optional: true },
         unreadIds: { type: Array, optional: true },
         activeSessionId: { type: [Number, { value: null }], optional: true },
         hasMore: { type: Boolean, optional: true },
@@ -57,6 +66,7 @@ export class ChatSidebar extends Component {
         onSpaceCreate: { type: Function, optional: true },
         onSpaceEdit: { type: Function, optional: true },
         onSpaceDelete: { type: Function, optional: true },
+        onSpaceMarkRead: { type: Function, optional: true },
         onSpaceReorder: { type: Function, optional: true },
         onSpaceNew: { type: Function, optional: true },
         onSpaceLoadMore: { type: Function, optional: true },
@@ -72,6 +82,7 @@ export class ChatSidebar extends Component {
             dropTargetId: null,
             width: storedWidth(),
             resizing: false,
+            automaticOpen: storedAutomaticOpen(),
         });
         this.asideRef = useRef('aside');
         this.listRef = useRef('list');
@@ -86,7 +97,7 @@ export class ChatSidebar extends Component {
         });
         useSortable({
             ref: this.listRef,
-            elements: '.mk_sidebar_item',
+            elements: '.mk_sidebar_item:not(.mk_sidebar_shared)',
             groups: '.mk_space_group',
             connectGroups: true,
             cursor: 'grabbing',
@@ -144,6 +155,26 @@ export class ChatSidebar extends Component {
 
     get systemSpaces() {
         return (this.props.spaces || []).filter((space) => space.system);
+    }
+    /** @returns {object[]} the system spaces shown outside the automatic section */
+    get shownSystemSpaces() {
+        return this.systemSpaces.filter((space) => space.pinned);
+    }
+    /** @returns {object[]} the system spaces the automatic section holds */
+    get foldedSystemSpaces() {
+        return this.systemSpaces.filter((space) => !space.pinned);
+    }
+    /**
+     * Unread chats waiting inside the collapsed automatic section.
+     * The count rolls up to the header because the rows it belongs to are
+     * hidden, so without it a colleague's question goes unseen behind a fold.
+     * @returns {number}
+     */
+    get foldedUnread() {
+        return this.foldedSystemSpaces.reduce(
+            (total, space) => total + this.spaceUnread(space.id),
+            0,
+        );
     }
     get personalSpaces() {
         return (this.props.spaces || []).filter((space) => !space.system);
@@ -210,6 +241,24 @@ export class ChatSidebar extends Component {
             this.props.onSpaceOpen(spaceId);
         }
     }
+    /**
+     * Mark every unread chat of the given spaces as read.
+     * @param {object[]} spaces the spaces
+     */
+    onMarkReadClick(spaces, ev) {
+        ev.stopPropagation();
+        if (this.props.onSpaceMarkRead) {
+            this.props.onSpaceMarkRead(spaces.map((space) => space.id));
+        }
+    }
+    /** Open or close the automatic section, remembering it per browser. */
+    toggleAutomatic() {
+        this.state.automaticOpen = !this.state.automaticOpen;
+        browser.localStorage.setItem(
+            AUTOMATIC_KEY,
+            this.state.automaticOpen ? '1' : '0',
+        );
+    }
     startCreate(ev) {
         ev.stopPropagation();
         this.state.creating = true;
@@ -252,7 +301,8 @@ export class ChatSidebar extends Component {
             name: space.name || '',
             icon: space.icon || 'fa-folder-o',
             agentId: space.agent_id || false,
-            agents: this.props.agents || [],
+            agentName: space.agent_name || '',
+            instructions: space.instructions || '',
             onConfirm: (values) =>
                 this.props.onSpaceEdit && this.props.onSpaceEdit(space.id, values),
         });
@@ -306,8 +356,35 @@ export class ChatSidebar extends Component {
         this.props.onSessionFile(sessionId, spaceId);
     }
 
+    /**
+     * Whether the chat is the caller's own, and so theirs to rename or drop.
+     * @param {object} session the sidebar entry
+     * @returns {boolean}
+     */
+    isOwn(session) {
+        const owner = Array.isArray(session.user_id)
+            ? session.user_id[0]
+            : session.user_id;
+        return !owner || owner === user.userId;
+    }
     isUnread(sessionId) {
         return (this.props.unreadIds || []).includes(sessionId);
+    }
+    /**
+     * The users a chat is shared with, capped to what the row can carry.
+     * @param {object} session the sidebar entry
+     * @returns {number[]} user ids, at most three
+     */
+    sharedWith(session) {
+        return (session.share_user_ids || []).slice(0, 3);
+    }
+    /**
+     * @param {object} session the sidebar entry
+     * @returns {string} the tooltip naming how many may read the chat
+     */
+    sharedTitle(session) {
+        const count = (session.share_user_ids || []).length;
+        return _t('Shared with %s person(s) — they can read it', count);
     }
     statusLabel(state) {
         return (

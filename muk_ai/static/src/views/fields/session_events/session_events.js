@@ -9,7 +9,11 @@ import { AttachmentCard } from '@muk_ai/core/attachment/attachment_card';
 import { ToolCard } from '@muk_ai/chat/tools/tool_card';
 import { ToolGroup, buildTurnItems } from '@muk_ai/chat/tools/tool_group';
 import { renderMarkdown as renderMarkdownToHtml } from '@muk_ai/core/markdown/markdown';
-import { buildRenderedTurns } from '@muk_ai/chat/session/turns';
+import {
+    buildRenderedTurns,
+    isToolBlockHidden,
+    turnRendererFor,
+} from '@muk_ai/chat/session/turns';
 import { formatTimestamp } from '@muk_ai/chat/utils';
 import {
     askArgsText,
@@ -17,7 +21,12 @@ import {
     toggleAskViewMode,
 } from '@muk_ai/chat/session/ask_view';
 
-/** Read-only field rendering a session's events as a chat-style transcript. */
+/**
+ * Read-only field rendering a session's events as a chat-style transcript.
+ *
+ * The shared transcript templates ask a session what it allows, so the field
+ * hands them one that allows nothing beyond reading.
+ */
 export class SessionEventsField extends Component {
     static template = 'muk_ai.SessionEventsField';
     static components = { AttachmentCard, ToolCard, ToolGroup };
@@ -27,10 +36,14 @@ export class SessionEventsField extends Component {
         this.state = useState({
             expandedTools: {},
             askViews: {},
+            askOpen: {},
         });
         this.session = {
-            state: { pendingAsk: null },
+            state: { pendingAsk: null, readonly: true, picks: {} },
+            canWrite: () => false,
+            canRegenerate: () => false,
             copyText: (text) => this.copyText(text),
+            renderMarkdown: (source) => this.renderMarkdown(source),
         };
     }
     get turns() {
@@ -39,6 +52,9 @@ export class SessionEventsField extends Component {
             return [];
         }
         return buildRenderedTurns(value);
+    }
+    turnRenderer(turn) {
+        return turnRendererFor(turn);
     }
     turnItems(turn) {
         return buildTurnItems(turn.blocks, (block) =>
@@ -64,10 +80,7 @@ export class SessionEventsField extends Component {
         return !!this.state.expandedTools[callId];
     }
     isToolHiddenForAsk(block, turn) {
-        if (block.result !== null && block.result !== undefined) {
-            return false;
-        }
-        return turn.blocks.some((b) => b.type === 'ask' && b.callId === block.callId);
+        return isToolBlockHidden(block, turn);
     }
     isToolStreaming() {
         return false;
@@ -77,6 +90,12 @@ export class SessionEventsField extends Component {
             ...this.state.expandedTools,
             [callId]: !this.state.expandedTools[callId],
         };
+    }
+    isAskOpen(block) {
+        return !!this.state.askOpen[block.callId];
+    }
+    toggleAskOpen(callId) {
+        this.state.askOpen[callId] = !this.state.askOpen[callId];
     }
     askViewMode(block) {
         return askViewMode(block, this.state.askViews);

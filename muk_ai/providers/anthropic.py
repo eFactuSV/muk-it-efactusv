@@ -3,29 +3,25 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 
+import requests
+
+from odoo.exceptions import UserError
+
 from odoo.addons.muk_ai.providers.base import ProviderBase
 
 ANTHROPIC_VERSION = '2023-06-01'
 WEB_SEARCH_TOOL_TYPE = 'web_search_20250305'
 CODE_EXECUTION_TOOL_TYPE = 'code_execution_20250825'
 
-THINKING_MODEL_TOKENS = ('fable-5', 'opus-4', 'sonnet-5', 'sonnet-4', '3-7-sonnet')
-LEGACY_THINKING_MODEL_TOKENS = (
-    'opus-4-0',
-    'opus-4-1',
-    'opus-4-5',
-    'opus-4-6',
-    '3-7-sonnet',
-    'sonnet-4-0',
-    'sonnet-4-5',
-    'sonnet-4-6',
+THINKING_MODEL_TOKENS = (
+    'fable-5',
+    'opus-5',
+    'opus-4',
+    'sonnet-5',
+    'sonnet-4',
+    'haiku-5',
 )
-LEGACY_THINKING_BUDGETS = {
-    'medium': 1024,
-    'high': 4096,
-    'xhigh': 8192,
-    'max': 16384,
-}
+THINKING_BLOCK_TYPES = ('thinking', 'redacted_thinking')
 
 CACHE_CONTROL = {'type': 'ephemeral'}
 
@@ -35,12 +31,12 @@ class AnthropicProvider(ProviderBase):
 
     name = 'anthropic'
     label = 'Anthropic'
-    default_model = 'claude-sonnet-4-6'
+    default_model = 'claude-sonnet-5-5'
     default_url = 'https://api.anthropic.com/v1'
 
     supports_web_search = True
-    supports_image_generation = False
     supports_code_interpreter = True
+    sandbox_files = True
 
     reasoning_error_tokens = ('thinking', 'effort', 'output_config')
 
@@ -64,36 +60,30 @@ class AnthropicProvider(ProviderBase):
         on_delta=None,
         model=None,
         enable_web_search=False,
-        enable_image_generation=False,
         enable_code_interpreter=False,
         extra=None,
     ) -> dict:
-        """Build and run a Messages request, retrying once without thinking on error."""
+        """Build and run a Messages request.
+
+        A rejected effort is retried once without it; a response schema
+        constrains the answer on Claude models.
+        """
         model = self.model_for(model)
         caching = self._supports_caching(model)
         system_text, messages, anchor = self._inputs_to_messages(inputs)
-        max_tokens = self.max_tokens or 4096
         body = {
             'model': model,
             'messages': messages,
-            'max_tokens': max_tokens,
+            'max_tokens': self.max_tokens or 4096,
         }
+        output = {}
         effort = (extra or {}).get('reasoning_effort')
-        adaptive = self._uses_adaptive_thinking(model)
         if self._supports_thinking(model):
-            if adaptive:
-                body['thinking'] = {'type': 'adaptive'}
-                if effort:
-                    body['output_config'] = {
-                        'effort': 'low' if effort == 'minimal' else effort,
-                    }
-            elif budget := LEGACY_THINKING_BUDGETS.get(effort):
-                if max_tokens <= budget:
-                    body['max_tokens'] = budget + 1024
-                body['thinking'] = {
-                    'type': 'enabled',
-                    'budget_tokens': budget,
-                }
+            body['thinking'] = {'type': 'adaptive', 'display': 'summarized'}
+            if effort:
+                output['effort'] = 'low' if effort == 'minimal' else effort
+        if text_schema and caching:
+            output['format'] = {'type': 'json_schema', 'schema': text_schema['schema']}
         if system_text:
             body['system'] = (
                 [{'type': 'text', 'text': system_text, 'cache_control': CACHE_CONTROL}]
@@ -108,6 +98,7 @@ class AnthropicProvider(ProviderBase):
                     'name': 'web_search',
                 }
             )
+        uploads = []
         if enable_code_interpreter:
             tools.append(
                 {
@@ -115,6 +106,11 @@ class AnthropicProvider(ProviderBase):
                     'name': 'code_execution',
                 }
             )
+            uploads = self._upload_files(inputs)
+            for file_id in uploads:
+                messages[-1]['content'].append(
+                    {'type': 'container_upload', 'file_id': file_id}
+                )
         if tools:
             if caching:
                 tools[-1] = {**tools[-1], 'cache_control': CACHE_CONTROL}
@@ -122,12 +118,18 @@ class AnthropicProvider(ProviderBase):
         if caching and anchor is not None:
             msg_index, block_index = anchor
             messages[msg_index]['content'][block_index]['cache_control'] = CACHE_CONTROL
-        return self._invoke_with_reasoning_retry(
-            model,
-            lambda callback: self._invoke(body, callback),
-            on_delta,
-            ((body, ('output_config',) if adaptive else ('thinking',)),),
-        )
+        try:
+            return self._invoke_with_reasoning_retry(
+                model,
+                lambda callback: self._invoke(
+                    {**body, **({'output_config': output} if output else {})}, callback
+                ),
+                on_delta,
+                ((output, ('effort',)),),
+            )
+        finally:
+            for file_id in uploads:
+                self._delete_file(file_id)
 
     # ----------------------------------------------------------
     # Thinking
@@ -148,11 +150,6 @@ class AnthropicProvider(ProviderBase):
     def _supports_caching(model: str) -> bool:
         """Return whether the model supports prompt caching via cache_control."""
         return model.startswith('claude')
-
-    @staticmethod
-    def _uses_adaptive_thinking(model: str) -> bool:
-        """Return whether the model uses adaptive (vs budgeted) thinking."""
-        return not any(token in model for token in LEGACY_THINKING_MODEL_TOKENS)
 
     # ----------------------------------------------------------
     # Inputs
@@ -176,10 +173,9 @@ class AnthropicProvider(ProviderBase):
     ) -> tuple[str, list[dict], tuple[int, int] | None]:
         """Convert canonical inputs into Anthropic system text, messages, and anchor.
 
-        The anchor is the ``(message, block)`` index of the last content block
-        built from a non-volatile input — the safe spot for a conversation
-        cache breakpoint, sitting before per-round trailers that would
-        otherwise re-write the cache every round.
+        Signed thinking blocks replay ahead of a turn's canonical content — the
+        order Anthropic validates. The anchor is the ``(message, block)`` index
+        of the last non-volatile block, the safe spot for a cache breakpoint.
         """
         system_parts = []
         messages = []
@@ -234,8 +230,14 @@ class AnthropicProvider(ProviderBase):
                     anchor = position
                 continue
             if role in ('user', 'assistant'):
-                for block in cls._content_to_anthropic(item.get('content')):
-                    position = append(role, block)
+                state = cls._carried_state(item)
+                thinking = state.get('thinking') or []
+                content = state.get('blocks') or [
+                    *(thinking if len(thinking) == 1 else []),
+                    *cls._content_to_anthropic(item.get('content')),
+                ]
+                for block in content:
+                    position = append(role, dict(block))
                     if not volatile:
                         anchor = position
 
@@ -253,15 +255,6 @@ class AnthropicProvider(ProviderBase):
             chunk_type = chunk.get('type')
             if chunk_type == 'muk_ai_attachment':
                 blocks.append(cls._attachment_to_anthropic(chunk))
-            elif chunk_type == 'muk_ai_thinking':
-                if chunk.get('thinking'):
-                    blocks.append(
-                        {
-                            'type': 'thinking',
-                            'thinking': chunk['thinking'],
-                            'signature': chunk.get('signature') or '',
-                        }
-                    )
             elif chunk.get('text'):
                 blocks.append({'type': 'text', 'text': chunk['text']})
         return blocks
@@ -292,10 +285,49 @@ class AnthropicProvider(ProviderBase):
                 },
             }
         text = block.get('inline_text') or ''
+        if key := block.get('attachment_id'):
+            mimetype = f'{mimetype}, attachment {key}'
         prefix = f'--- File: {filename} ({mimetype}) ---\n'
         if block.get('truncated'):
             text += '\n[truncated]'
         return {'type': 'text', 'text': prefix + text}
+
+    def _file_snippet(self, file_id: str) -> str:
+        """Download a file the sandbox made, then delete it, as an inline data link."""
+        try:
+            response = self._http_session().get(
+                f'{self.api_url}/files/{file_id}',
+                headers=self.headers(),
+                timeout=self.request_timeout,
+            )
+            response.raise_for_status()
+            name = response.json().get('filename') or 'file'
+            mimetype, data = self._download(
+                f'{self.api_url}/files/{file_id}/content', self.headers(), name
+            )
+        except (requests.RequestException, UserError):
+            return ''
+        finally:
+            self._delete_file(file_id)
+        image = '!' if mimetype.startswith('image/') else ''
+        return f'\n\n{image}[{name}](data:{mimetype};base64,{data})'
+
+    def _append_sandbox_files(
+        self, text_parts: list, content: list, replay: list, on_delta=None
+    ) -> None:
+        """Append the files the sandbox made in a turn to its text as data links."""
+        for file_id in [
+            item['file_id']
+            for block in replay
+            if block.get('type') == 'bash_code_execution_tool_result'
+            for item in (block.get('content') or {}).get('content') or []
+            if item.get('file_id')
+        ]:
+            if snippet := self._file_snippet(file_id):
+                text_parts.append(snippet)
+                content.append({'type': 'output_text', 'text': snippet})
+                replay.append({'type': 'text', 'text': snippet})
+                self._call_on_delta(on_delta, 'text', {'delta': snippet})
 
     @staticmethod
     def _tools_to_anthropic(tools_schema) -> list[dict]:
@@ -326,6 +358,46 @@ class AnthropicProvider(ProviderBase):
     # Parse
     # ----------------------------------------------------------
 
+    @staticmethod
+    def _replayable_thinking(block: dict) -> dict | None:
+        """Return the thinking block to replay verbatim, or ``None`` when there is none.
+
+        Anthropic validates a thinking block against its own signature, so an
+        unsigned one (a stream cut before ``signature_delta``) is dropped; a
+        signed one with omitted text still replays.
+        """
+        if block.get('type') == 'redacted_thinking':
+            data = block.get('data')
+            return {'type': 'redacted_thinking', 'data': data} if data else None
+        if not (signature := block.get('signature')):
+            return None
+        return {
+            'type': 'thinking',
+            'thinking': block.get('thinking') or '',
+            'signature': signature,
+        }
+
+    @classmethod
+    def _assistant_carry(cls, content: list, blocks: list) -> list:
+        """Return the assistant carry of a turn: one item, or none when it is empty.
+
+        A turn with thinking or server tool blocks keeps its Anthropic blocks
+        in order in this provider's private state, to replay unchanged; a server
+        tool call the turn holds no result for is left out.
+        """
+        answered = {block.get('tool_use_id') for block in blocks}
+        blocks = [
+            block
+            for block in blocks
+            if block['type'] != 'server_tool_use' or block.get('id') in answered
+        ]
+        if not content and not blocks:
+            return []
+        carry = {'role': 'assistant', 'content': content}
+        if all(block['type'] == 'text' for block in blocks):
+            return [carry]
+        return [cls._carry_state(carry, {'blocks': blocks})]
+
     def _parse_response(self, payload: dict) -> dict:
         """Parse a non-streaming response into text, tool calls, carry inputs, and usage."""
         content = payload.get('content') or []
@@ -333,6 +405,7 @@ class AnthropicProvider(ProviderBase):
         tool_calls = []
         function_call_carries = []
         assistant_content = []
+        replay = []
         for block in content:
             block_type = block.get('type')
             if block_type == 'text':
@@ -345,17 +418,13 @@ class AnthropicProvider(ProviderBase):
                             'text': text,
                         }
                     )
-            elif block_type == 'thinking':
-                thinking = block.get('thinking') or ''
-                if thinking:
-                    assistant_content.append(
-                        {
-                            'type': 'muk_ai_thinking',
-                            'thinking': thinking,
-                            'signature': block.get('signature') or '',
-                        }
-                    )
-            elif block_type == 'tool_use':
+                    replay.append({'type': 'text', 'text': text})
+            elif block_type in THINKING_BLOCK_TYPES:
+                if thinking := self._replayable_thinking(block):
+                    replay.append(thinking)
+            elif block_type != 'tool_use':
+                replay.append(block)
+            else:
                 call_id = block.get('id')
                 name = block.get('name')
                 arguments = block.get('input') or {}
@@ -375,19 +444,14 @@ class AnthropicProvider(ProviderBase):
                         'call_id': call_id,
                     }
                 )
-        carry_inputs = []
-        if assistant_content:
-            carry_inputs.append(
-                {
-                    'role': 'assistant',
-                    'content': assistant_content,
-                }
-            )
-        carry_inputs.extend(function_call_carries)
+        self._append_sandbox_files(text_parts, assistant_content, replay)
         result = {
             'text': '\n'.join(text_parts).strip(),
             'tool_calls': tool_calls,
-            'carry_inputs': carry_inputs,
+            'carry_inputs': [
+                *self._assistant_carry(assistant_content, replay),
+                *function_call_carries,
+            ],
             'usage': self._usage_from_anthropic(payload.get('usage') or {}),
         }
         if payload.get('stop_reason') == 'max_tokens':
@@ -429,18 +493,13 @@ class AnthropicProvider(ProviderBase):
         tool_calls = []
         function_call_carries = []
         assistant_content = []
+        replay = []
         for index in sorted(blocks_by_index):
             entry = blocks_by_index[index]
             entry_type = entry.get('type')
-            if entry_type == 'thinking':
-                if entry.get('thinking'):
-                    assistant_content.append(
-                        {
-                            'type': 'muk_ai_thinking',
-                            'thinking': entry['thinking'],
-                            'signature': entry.get('signature') or '',
-                        }
-                    )
+            if entry_type in THINKING_BLOCK_TYPES:
+                if thinking := self._replayable_thinking(entry):
+                    replay.append(thinking)
             elif entry_type == 'text':
                 text = entry.get('text') or ''
                 if text:
@@ -451,7 +510,13 @@ class AnthropicProvider(ProviderBase):
                             'text': text,
                         }
                     )
-            elif entry_type == 'tool_use':
+                    replay.append({'type': 'text', 'text': text})
+            elif entry_type != 'tool_use':
+                partial = entry.pop('partial_json', '')
+                replay.append(
+                    {**entry, **({'input': json.loads(partial)} if partial else {})}
+                )
+            else:
                 args, parse_error = self._parse_tool_arguments(
                     entry.get('partial_json'),
                 )
@@ -471,19 +536,14 @@ class AnthropicProvider(ProviderBase):
                         'call_id': entry['call_id'],
                     }
                 )
-        carry_inputs = []
-        if assistant_content:
-            carry_inputs.append(
-                {
-                    'role': 'assistant',
-                    'content': assistant_content,
-                }
-            )
-        carry_inputs.extend(function_call_carries)
+        self._append_sandbox_files(text_parts, assistant_content, replay, on_delta)
         result = {
             'text': ''.join(text_parts).strip(),
             'tool_calls': tool_calls,
-            'carry_inputs': carry_inputs,
+            'carry_inputs': [
+                *self._assistant_carry(assistant_content, replay),
+                *function_call_carries,
+            ],
             'usage': self._usage_from_anthropic(raw_usage),
         }
         if meta.get('stop_reason') == 'max_tokens':
@@ -518,13 +578,15 @@ class AnthropicProvider(ProviderBase):
             block = event.get('content_block') or {}
             block_type = block.get('type')
             if block_type == 'text':
-                blocks_by_index[index] = {'type': 'text', 'text': ''}
-            elif block_type == 'thinking':
-                blocks_by_index[index] = {
-                    'type': 'thinking',
-                    'thinking': block.get('thinking') or '',
-                    'signature': block.get('signature') or '',
-                }
+                gap = blocks_by_index.get(index - 1, {}).get('type') != 'text' and any(
+                    entry.get('type') == 'text' and entry['text']
+                    for entry in blocks_by_index.values()
+                )
+                blocks_by_index[index] = {'type': 'text', 'text': '\n\n' if gap else ''}
+                if gap:
+                    self._call_on_delta(on_delta, 'text', {'delta': '\n\n'})
+            elif block_type in THINKING_BLOCK_TYPES:
+                blocks_by_index[index] = {'thinking': '', 'signature': '', **block}
             elif block_type == 'tool_use':
                 entry = {
                     'type': 'tool_use',
@@ -541,6 +603,8 @@ class AnthropicProvider(ProviderBase):
                         'name': entry['name'],
                     },
                 )
+            elif block_type:
+                blocks_by_index[index] = {**block, 'partial_json': ''}
         elif event_type == 'content_block_delta':
             index = event.get('index', 0)
             entry = blocks_by_index.get(index)
@@ -564,11 +628,13 @@ class AnthropicProvider(ProviderBase):
                 signature = delta.get('signature') or ''
                 if signature:
                     entry['signature'] = (entry.get('signature') or '') + signature
-            elif delta_type == 'input_json_delta' and entry.get('type') == 'tool_use':
+            elif delta_type == 'input_json_delta' and 'partial_json' in entry:
                 partial = delta.get('partial_json') or ''
                 if not partial:
                     return
                 entry['partial_json'] += partial
+                if entry['type'] != 'tool_use':
+                    return
                 self._call_on_delta(
                     on_delta,
                     'tool_args',

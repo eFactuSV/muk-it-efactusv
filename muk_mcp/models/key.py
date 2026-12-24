@@ -12,6 +12,7 @@ class MCPKey(models.Model):
 
     _name = 'muk_mcp.key'
     _description = "MCP API Key"
+    _allow_sudo_commands = False
     _auto = False
 
     # ----------------------------------------------------------
@@ -165,13 +166,30 @@ class MCPKey(models.Model):
             with mute_logger('odoo.sql_db'), self.env.cr.savepoint():
                 self.env.cr.execute(SQL(
                     """
-                    UPDATE %s
+                    UPDATE %(table)s
                     SET last_used = NOW() AT TIME ZONE 'UTC'
-                    WHERE id = %s
+                    WHERE id IN (
+                        SELECT id FROM %(table)s
+                        WHERE id = %(id)s AND (
+                            last_used IS NULL OR
+                            last_used < NOW() AT TIME ZONE 'UTC' - INTERVAL '1 minute'
+                        )
+                        FOR NO KEY UPDATE SKIP LOCKED
+                    )
                     """,
-                    table,
-                    row[0],
+                    table=table,
+                    id=row[0],
                 ))
         except Exception:
             pass
         return self.sudo().browse(row[0])
+
+    # ----------------------------------------------------------
+    # ORM
+    # ----------------------------------------------------------
+
+    def write(self, vals):
+        result = super().write(vals)
+        if 'user_id' in vals:
+            self.check_access('write')
+        return result

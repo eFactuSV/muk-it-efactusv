@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import io
+import zipfile
 
 from PIL import Image
 
@@ -29,6 +30,48 @@ PDF_BYTES = (
     b'trailer<</Root 1 0 R>>\n'
     b'%%EOF\n'
 )
+
+PAGE = b'<h1>Hi</h1><script>alert(1)</script><p>x</p>'
+NEWSLETTER = (
+    b'Subject: Brew\r\nFrom: a@example.com\r\nMIME-Version: 1.0\r\n'
+    b'Content-Type: multipart/mixed; boundary="b"\r\n\r\n'
+    b'--b\r\nContent-Type: text/html; charset=utf-8\r\n\r\n' + PAGE + b'\r\n'
+    b'--b\r\nContent-Type: image/png\r\nContent-Transfer-Encoding: base64\r\n'
+    b'Content-Disposition: attachment; filename="beans.png"\r\n\r\n'
+    + base64.b64encode(PNG_BYTES)
+    + b'\r\n--b--\r\n'
+)
+
+SNIFFED = {'': 'text/plain', 'application/vnd.ms-excel': 'text/plain'}
+WORD = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+EXCEL = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+
+
+def docx(*paragraphs: str) -> bytes:
+    """Return a minimal Word document holding ``paragraphs``."""
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, 'w') as archive:
+        archive.writestr(
+            'word/document.xml',
+            '<w:document xmlns:w="http://schemas.openxmlformats.org/'
+            'wordprocessingml/2006/main"><w:body>'
+            + ''.join(f'<w:p><w:r><w:t>{text}</w:t></w:r></w:p>' for text in paragraphs)
+            + '</w:body></w:document>',
+        )
+    return out.getvalue()
+
+
+def xlsx(*texts: str) -> bytes:
+    """Return a workbook whose shared strings are ``texts``."""
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, 'w') as archive:
+        archive.writestr(
+            'xl/sharedStrings.xml',
+            '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            + ''.join(f'<si><t>{text}</t></si>' for text in texts)
+            + '</sst>',
+        )
+    return out.getvalue()
 
 
 class TestMultimodalAttachments(AITestCommon):
@@ -154,6 +197,55 @@ class TestMultimodalAttachments(AITestCommon):
         self.assertEqual(attachment.res_model, 'muk_ai.session')
         self.assertEqual(attachment.res_id, self.session.id)
 
+    def test_upload_reads_text_office_html_and_email(self):
+        for filename, mimetype, data, expected in (
+            ('page.html', 'text/html', PAGE, '<h1>Hi</h1><p>x</p>'),
+            ('data.json', 'application/json', b'{"a": 1}', '{"a": 1}'),
+            ('main.py', '', b'print(1)\n', 'print(1)\n'),
+            (
+                'excel.csv',
+                'application/vnd.ms-excel',
+                'Name\nM\u00fcller\n'.encode('cp1252'),
+                'Name\nM\u00fcller\n',
+            ),
+            ('blank.docx', WORD, docx(), ''),
+            ('notes.docx', WORD, docx('Brew at 94 C'), 'Brew at 94 C\n'),
+            (
+                'beans.xlsx',
+                EXCEL,
+                xlsx('Origin', 'Price', 'Kenya'),
+                'Origin\nPrice\nKenya\n',
+            ),
+            (
+                'news.eml',
+                'message/rfc822',
+                NEWSLETTER,
+                (
+                    'Subject: Brew\nFrom: a@example.com\n'
+                    'Attachments: beans.png (unpack_file stores them)\n\n'
+                    '<h1>Hi</h1><p>x</p>'
+                ),
+            ),
+        ):
+            with self.subTest(filename=filename):
+                [descriptor] = self.session.upload_attachments(
+                    [
+                        {
+                            'filename': filename,
+                            'mimetype': mimetype,
+                            'data_b64': base64.b64encode(data).decode('ascii'),
+                        }
+                    ]
+                )
+                self.assertEqual(
+                    descriptor['mimetype'], SNIFFED.get(mimetype, mimetype)
+                )
+                block = (
+                    self.env['ir.attachment'].browse(descriptor['id'])._ai_materialize()
+                )
+                self.assertEqual(block['strategy'], 'inline_text')
+                self.assertEqual(block['inline_text'], expected)
+
     def test_action_upload_rejects_bad_mimetype(self):
         with self.assertRaises(UserError):
             self.session.upload_attachments(
@@ -161,7 +253,7 @@ class TestMultimodalAttachments(AITestCommon):
                     {
                         'filename': 'nope.exe',
                         'mimetype': 'application/x-msdownload',
-                        'data_b64': base64.b64encode(b'MZ').decode('ascii'),
+                        'data_b64': base64.b64encode(b'MZ\x90\x00\x03').decode('ascii'),
                     }
                 ]
             )
@@ -228,8 +320,13 @@ class TestMultimodalAttachments(AITestCommon):
         blocks = user_entries[0]['content']
         text_blocks = [b for b in blocks if b['type'] == 'input_text']
         attachment_blocks = [b for b in blocks if b['type'] == 'muk_ai_attachment']
-        self.assertEqual(len(text_blocks), 1)
-        self.assertEqual(text_blocks[0]['text'], 'Describe this')
+        self.assertEqual(
+            [block['text'] for block in text_blocks],
+            [
+                'Describe this',
+                f'Attached file pic.png: odoo://attachment/{attachment.id}',
+            ],
+        )
         self.assertEqual(len(attachment_blocks), 1)
         self.assertEqual(attachment_blocks[0]['attachment_id'], attachment.id)
         self.assertIn(attachment, session.attachment_ids)
@@ -254,9 +351,10 @@ class TestMultimodalAttachments(AITestCommon):
             item for item in session.conversation or [] if item.get('role') == 'user'
         ]
         self.assertEqual(len(user_entries), 1)
-        blocks = user_entries[0]['content']
-        self.assertEqual(len(blocks), 1)
-        self.assertEqual(blocks[0]['type'], 'muk_ai_attachment')
+        self.assertEqual(
+            [block['type'] for block in user_entries[0]['content']],
+            ['input_text', 'muk_ai_attachment'],
+        )
 
     def test_resolve_rejects_unrelated_ids(self):
         session = self.env['muk_ai.session'].create({'name': 'Resolve'})
@@ -448,6 +546,7 @@ class TestMultimodalAttachments(AITestCommon):
                         'strategy': 'inline_text',
                         'mimetype': 'text/markdown',
                         'filename': 'note.md',
+                        'attachment_id': 7,
                         'inline_text': '# header\nhi',
                         'truncated': True,
                     }
@@ -457,6 +556,6 @@ class TestMultimodalAttachments(AITestCommon):
         _, messages, _anchor = AnthropicProvider._inputs_to_messages(inputs)
         block = messages[0]['content'][0]
         self.assertEqual(block['type'], 'text')
-        self.assertIn('note.md', block['text'])
+        self.assertIn('note.md (text/markdown, attachment 7)', block['text'])
         self.assertIn('# header', block['text'])
         self.assertIn('[truncated]', block['text'])

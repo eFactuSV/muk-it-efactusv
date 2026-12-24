@@ -4,6 +4,7 @@ import { Component, xml } from '@odoo/owl';
 import { mockService, mountWithCleanup, onRpc } from '@web/../tests/web_test_helpers';
 import { defineMailModels } from '@mail/../tests/mail_test_helpers';
 
+import { describeToolBlock, toolBlockDecorators } from '@muk_ai/chat/session/turns';
 import { useAiSession } from '@muk_ai/chat/session/use_ai_session';
 
 describe.current.tags('muk_ai');
@@ -348,7 +349,10 @@ test('loadAgents fetches agents via search_read with suggestions field', async (
     expect(harness.getSession().state.agents.length).toBe(2);
     expect(harness.getSession().state.agents[1].name).toBe('Helper');
     expect(captured.fields).toInclude('suggestions');
-    expect(captured.domain).toEqual([['active', '=', true]]);
+    expect(captured.domain).toEqual([
+        ['active', '=', true],
+        ['allow_chat', '=', true],
+    ]);
 });
 
 test('onSend posts to start for the first turn and flips status to running', async () => {
@@ -515,8 +519,11 @@ test('bus text_delta appends to streamingText without touching the log', async (
     expect(session.state.events.length).toBe(logSize);
 });
 
-test('tool_call_start registers a streaming tool and log kind tool_call clears it', async () => {
+test('tool_call_start registers a decorated streaming tool and log kind tool_call clears it', async () => {
     onRpc('muk_ai.session', 'read', () => [SESSION_RECORD]);
+    toolBlockDecorators.add('test_label', (block) =>
+        describeToolBlock(block, { label: () => `Run ${block.name}` }),
+    );
     const bus = makeBusMock();
     const harness = makeHarness();
     const session = await mountAndLoad(harness);
@@ -525,8 +532,10 @@ test('tool_call_start registers a streaming tool and log kind tool_call clears i
         type: 'tool_call_start',
         payload: { call_id: 'c1', name: 'search_read' },
     });
+    toolBlockDecorators.remove('test_label');
     expect(session.state.streamingTools).toHaveLength(1);
     expect(session.state.streamingTools[0].callId).toBe('c1');
+    expect(session.state.streamingTools[0].label).toBe('Run search_read');
     bus.emit({
         session_id: 7,
         type: 'log',
@@ -1103,6 +1112,50 @@ test('canSend requires text; running allows queueing', async () => {
     expect(session.canSend()).toBe(true);
 });
 
+test('isQueueing follows the queues_input flag of the pending ask', async () => {
+    onRpc('muk_ai.session', 'read', () => [
+        {
+            ...SESSION_RECORD,
+            state: 'waiting',
+            pending_ask: { kind: 'approval', call_id: 'c1', queues_input: true },
+        },
+    ]);
+    makeBusMock();
+    const harness = makeHarness();
+    const session = await mountAndLoad(harness);
+    expect(session.isQueueing()).toBe(true);
+    session.state.pendingAsk = { kind: 'approval', call_id: 'c1' };
+    expect(session.isQueueing()).toBe(false);
+    session.state.pendingAsk = { kind: 'parked', queues_input: true };
+    expect(session.isQueueing()).toBe(true);
+    session.state.status = 'done';
+    expect(session.isQueueing()).toBe(false);
+});
+
+test('onSend queues through enqueue_message while a flagged ask is pending', async () => {
+    const parked = {
+        ...SESSION_RECORD,
+        state: 'waiting',
+        pending_ask: { kind: 'parked', queues_input: true },
+    };
+    onRpc('muk_ai.session', 'read', () => [parked]);
+    onRpc('muk_ai.session', 'get_snapshot', () => snapshotFor(parked));
+    const calls = [];
+    onRpc('muk_ai.session', 'enqueue_message', ({ args }) => {
+        calls.push(args);
+        return snapshotFor(parked, {
+            pending_user_messages: [{ content: args[1], attachment_ids: [] }],
+        });
+    });
+    makeBusMock();
+    const harness = makeHarness();
+    const session = await mountAndLoad(harness);
+    session.onInputChange('while parked');
+    await session.onSend();
+    expect(calls).toEqual([[7, 'while parked']]);
+    expect(session.state.pendingMessages).toHaveLength(1);
+});
+
 test('canStop only when running', async () => {
     onRpc('muk_ai.session', 'read', () => [{ ...SESSION_RECORD, state: 'running' }]);
     makeBusMock();
@@ -1222,7 +1275,7 @@ test('bus tool_call_args_delta accumulates on the matching streaming tool', asyn
         type: 'tool_call_args_delta',
         payload: { call_id: 'c9', delta: '1}' },
     });
-    expect(session.state.streamingTools[0].argsBuffer).toBe('{"a":1}');
+    expect(session.state.streamingTools[0].arguments).toBe('{"a":1}');
 });
 
 test('bus ui_action dispatches via action service', async () => {

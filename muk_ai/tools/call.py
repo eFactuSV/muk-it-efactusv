@@ -17,6 +17,53 @@ TERMINATING_TOOLS = frozenset(
     }
 )
 
+WORDING_BLOCK = (
+    '<wording>\n'
+    'Write for the person using Odoo, not for a developer, also while you '
+    'work. Name a field by its label, a language by its name ("German", not '
+    '`de_DE`), a record or file by its display name, a skill by its label '
+    'and a step by what it does. Never show a tool or skill name, a technical '
+    'model or field name, a language code, an id or an internal marker such '
+    'as `verified` unless the user asks for it.\n'
+    '</wording>'
+)
+
+CAPABILITY_TOOLS = frozenset(
+    {
+        'generate_image',
+        'web_search',
+    }
+)
+
+# ----------------------------------------------------------
+# Prompt Blocks
+# ----------------------------------------------------------
+
+AVAILABLE_TOOLS_PREAMBLE = (
+    (
+        'This list is COMPLETE: every tool the session can call is either in '
+        'your `tools` array (immediately callable) or listed below. Do NOT '
+        'call list_models or any other tool to look for tools — every name '
+        'is here.'
+    ),
+    (
+        'To use a tool listed below, call tool_load with a `call` argument '
+        'that loads the schema AND executes the tool in ONE round-trip:'
+    ),
+    'tool_load(names=["<tool>"], call={name: "<tool>", arguments: {...}})',
+    (
+        'Returns {loaded: {...}, call: {output: <result>}}. No follow-up '
+        'turn. This is the strongly preferred shape for any deferred tool — '
+        'never load and then call in two separate rounds when one will do.'
+    ),
+    (
+        'Each line below is `name(arguments): summary`, where `*` marks a '
+        'required argument. Pass ONLY the arguments listed for that tool — '
+        'anything else is rejected. The summary is abbreviated; tool_load '
+        'returns the full schema.'
+    ),
+)
+
 # ----------------------------------------------------------
 # Builtin Tool Schemas
 # ----------------------------------------------------------
@@ -90,15 +137,18 @@ ASK_USER_TOOL = {
         'before continuing. The session pauses in waiting state; the next '
         "session turn will contain the user's answer. Never call ask_user "
         'after calling other tools in the same round — ask before acting, '
-        'not after.\n\n'
+        'not after. Ask through this tool, never as a question at the end '
+        'of an answer, and pass the values the user picks from as '
+        '`options`.\n\n'
         'When you are about to perform an action you yourself judge as '
         'destructive, irreversible, or wide-impact (bulk update, mass '
         'delete, calling a state-changing method on financial records, '
-        'sending external messages, etc.) — even on a model the system '
-        'has not flagged as sensitive — ALWAYS pre-confirm by calling '
+        'sending external messages, etc.), ALWAYS pre-confirm by calling '
         "ask_user with `resolution='yesno'` and a structured `preview`. "
         'The UI then renders the rich diff card with Approve / Reject '
-        'buttons instead of a plain text question.'
+        'buttons instead of a plain text question. A write on a model the '
+        'runtime block lists under the approval gate is the exception: '
+        'call the write tool directly, the system asks the user for you.'
     ),
     'inputSchema': {
         'type': 'object',
@@ -119,10 +169,12 @@ ASK_USER_TOOL = {
             },
             'resolution': {
                 'type': 'string',
-                'enum': ['text', 'yesno'],
+                'enum': ['text', 'multiple', 'yesno'],
                 'description': (
                     'How the user will resolve the question. "text" '
-                    '(default) accepts a free-text answer; "yesno" shows '
+                    '(default) accepts a free-text answer; "multiple" lets '
+                    'the user tick several `options` and answers with them '
+                    'comma-separated; "yesno" shows '
                     'Approve / Allow-for-session / Reject buttons — use '
                     'when you need explicit confirmation before a '
                     'destructive or irreversible action.'
@@ -215,6 +267,34 @@ def format_tool_signature(name: str, schema) -> str:
     return f'{name}({args})'
 
 
+def _is_json_type(value, kind) -> bool:
+    """Tell whether a value has a JSON schema type; an unknown type allows any."""
+    if isinstance(value, bool):
+        return kind == 'boolean'
+    return {
+        'string': isinstance(value, str),
+        'integer': isinstance(value, int),
+        'number': isinstance(value, (int, float)),
+        'array': isinstance(value, list),
+        'object': isinstance(value, dict),
+        'null': value is None,
+    }.get(kind, True)
+
+
+def schema_type_mismatches(arguments, schema) -> list[str]:
+    """Return ``name must be <type>`` for each argument of a type the schema refuses."""
+    properties = schema.get('properties') if isinstance(schema, dict) else None
+    if not isinstance(arguments, dict) or not isinstance(properties, dict):
+        return []
+    mismatches = []
+    for name, value in arguments.items():
+        declared = (properties.get(name) or {}).get('type')
+        kinds = declared if isinstance(declared, list) else [declared]
+        if declared and not any(_is_json_type(value, kind) for kind in kinds):
+            mismatches.append(f'{name} must be {" or ".join(map(str, kinds))}')
+    return mismatches
+
+
 def build_tool_call_output(call_id: str, output) -> dict:
     """Build a ``function_call_output`` item, serializing non-string output as JSON."""
     serialized = output if isinstance(output, str) else json.dumps(output, default=str)
@@ -223,3 +303,19 @@ def build_tool_call_output(call_id: str, output) -> dict:
         'call_id': call_id,
         'output': serialized,
     }
+
+
+def final_answer(conversation: list) -> str | None:
+    """Return the ``final_answer`` a tool output of the last round ends the turn with."""
+    for item in reversed(conversation):
+        if isinstance(item, dict) and item.get('type') == 'function_call':
+            return None
+        if not isinstance(item, dict) or item.get('type') != 'function_call_output':
+            continue
+        try:
+            output = json.loads(item.get('output') or '')
+        except ValueError:
+            continue
+        if isinstance(output, dict) and isinstance(output.get('final_answer'), str):
+            return output['final_answer']
+    return None

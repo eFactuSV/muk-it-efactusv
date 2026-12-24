@@ -25,10 +25,6 @@ class MailMessage(models.Model):
         store=True,
     )
 
-    # ----------------------------------------------------------
-    # Override Fields
-    # ----------------------------------------------------------
-
     preview = fields.Char(
         readonly=True,
         store=True,
@@ -37,6 +33,17 @@ class MailMessage(models.Model):
     # ----------------------------------------------------------
     # Helper
     # ----------------------------------------------------------
+
+    @api.model
+    def _get_route_configurations(self) -> models.BaseModel:
+        """Return the routing rules on models the current user may read."""
+        return (
+            self.env['muk_mail_route.configuration']
+            .search([], order='sequence DESC')
+            .filtered(
+                lambda configuration: self.env[configuration.model].has_access('read')
+            )
+        )
 
     @api.model
     def _get_view_cache_key(
@@ -49,7 +56,7 @@ class MailMessage(models.Model):
         )
         if failed_view and view_id == failed_view.id:
             key += (
-                self.env.user.has_group('base.group_erp_manager'),
+                self.env.user.has_group('muk_mail_route.group_mail_route_user'),
                 self.env['ir.model.access']._get_allowed_models(),
             )
         return key
@@ -58,13 +65,10 @@ class MailMessage(models.Model):
     def _get_view(self, view_id=None, view_type: str = 'form', **options) -> tuple:
         """Inject a routing button per configuration into the failed list."""
         arch, view = super()._get_view(view_id, view_type, **options)
-        if self.env.user.has_group('base.group_erp_manager') and view == self.env.ref(
+        if view == self.env.ref(
             'muk_mail_route.view_mail_message_failed_list'
-        ):
-            allowed = self.env['ir.model.access']._get_allowed_models()
-            configurations = self.env['muk_mail_route.configuration'].search(
-                [('model_id.model', 'in', list(allowed))], order='sequence DESC'
-            )
+        ) and self.env.user.has_group('muk_mail_route.group_mail_route_user'):
+            configurations = self._get_route_configurations()
             for node in arch.xpath(".//button[@name='action_route_message']"):
                 for configuration in configurations:
                     button = etree.Element(
@@ -74,7 +78,7 @@ class MailMessage(models.Model):
                             'string': configuration.name,
                             'name': 'action_route_message',
                             'type': 'object',
-                            'groups': 'base.group_erp_manager',
+                            'groups': 'muk_mail_route.group_mail_route_user',
                             'context': json.dumps(
                                 {
                                     'default_configuration_id': configuration.id,
@@ -86,8 +90,13 @@ class MailMessage(models.Model):
         return arch, view
 
     # ----------------------------------------------------------
-    # Action
+    # Actions
     # ----------------------------------------------------------
+
+    @api.model
+    def get_route_configurations(self) -> list[dict]:
+        """Return the id and name of the routing rules the current user may use."""
+        return self._get_route_configurations().sorted('sequence').read(['name'])
 
     def action_route_message(self) -> dict:
         """Open the routing wizard pre-filled with the selected messages."""
@@ -95,8 +104,7 @@ class MailMessage(models.Model):
             'name': _('Route Message'),
             'res_model': 'muk_mail_route.router',
             'type': 'ir.actions.act_window',
-            'view_type': 'form',
-            'view_mode': 'form',
+            'views': [(False, 'form')],
             'target': 'new',
             'context': {
                 'default_message_ids': [fields.Command.set(self.ids)],

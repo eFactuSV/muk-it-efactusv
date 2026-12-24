@@ -31,8 +31,10 @@
 				<field
                     name="domain"
                     widget="domain"
-                    options="{'model': 'muk_ai.session', 'foldable': True}"
+                    options="{'model': 'muk_ai.session', 'foldable': True, 'allow_expressions': True}"
+                    context="{'uid': uid}"
                     invisible="user_id"
+                    readonly="1"
                 />
 			</list>
 		</field>
@@ -65,17 +67,38 @@
 							<field name="user_id" widget="many2one_avatar_user"/>
 						</group>
 						<group>
-							<field name="sequence"/>
 							<field name="icon" widget="icon_selector"/>
+							<field name="retention_mode"/>
+							<label
+								for="retention_days"
+								string="Keep For"
+								invisible="retention_mode != 'days'"
+							/>
+							<div class="o_row" invisible="retention_mode != 'days'">
+								<field name="retention_days"/>
+								<span class="ms-2">Days</span>
+							</div>
 						</group>
 					</group>
+					<group string="Instructions" invisible="not user_id">
+						<field
+							name="instructions"
+							nolabel="1"
+							colspan="2"
+							placeholder="How the assistant should work in this space..."
+						/>
+					</group>
 					<group string="System Space" invisible="user_id">
+						<field name="can_edit_domain" invisible="1"/>
+						<field name="pinned" widget="boolean_toggle"/>
 						<field
 							name="domain"
 							widget="domain"
-							options="{'model': 'muk_ai.session', 'foldable': False}"
+							options="{'model': 'muk_ai.session', 'foldable': False, 'allow_expressions': True}"
+							context="{'uid': uid}"
 							nolabel="1"
 							colspan="2"
+							readonly="not can_edit_domain"
 						/>
 					</group>
 				</sheet>

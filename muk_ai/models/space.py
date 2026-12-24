@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-import ast
-
 from odoo import _, api, fields, models
-from odoo.exceptions import ValidationError
+from odoo.exceptions import UserError, ValidationError
+from odoo.osv import expression
+from odoo.tools.safe_eval import safe_eval
 
 
 class AISpace(models.Model):
@@ -47,6 +47,15 @@ class AISpace(models.Model):
         ondelete='set null',
     )
 
+    instructions = fields.Text(
+        string='Instructions',
+        help=(
+            'How the assistant should work in this space: context to keep in '
+            'mind, wording to prefer, steps to follow. The text is handed to '
+            'every chat the space holds.'
+        ),
+    )
+
     user_id = fields.Many2one(
         comodel_name='res.users',
         string='Owner',
@@ -68,26 +77,92 @@ class AISpace(models.Model):
         ),
     )
 
+    pinned = fields.Boolean(
+        string='Pinned',
+        help=(
+            'Keep this system space in the sidebar while the automatic '
+            'section is collapsed. Personal spaces are ordered by hand '
+            'instead and cannot be pinned.'
+        ),
+    )
+
+    retention_mode = fields.Selection(
+        selection=[
+            ('default', 'Follow the Default'),
+            ('days', 'Keep for a While'),
+            ('forever', 'Keep Forever'),
+        ],
+        string='Retention',
+        help=(
+            'What becomes of the finished chats in this space. They follow '
+            'the general setting unless this space says otherwise.'
+        ),
+        required=True,
+        default='default',
+    )
+
+    retention_days = fields.Integer(
+        string='Retention Days',
+        help=(
+            'Days a finished chat in this space is kept before the scheduled '
+            'cleanup deletes it.'
+        ),
+    )
+
     session_count = fields.Integer(
         compute='_compute_session_count',
         string='Chats',
+    )
+
+    can_edit_domain = fields.Boolean(
+        compute='_compute_can_edit_domain',
+        string='Can Edit Domain',
     )
 
     # ----------------------------------------------------------
     # Helper
     # ----------------------------------------------------------
 
+    def _parsed_domain(self) -> list:
+        """Return the stored domain with ``uid`` resolved to the reader.
+
+        A space that collects what was shared with somebody has to name that
+        somebody, and the domain is stored once for everyone, so it is read
+        per user rather than taken literally.
+        """
+        return safe_eval(self.domain, {'uid': self.env.uid})
+
     def _session_domain(self) -> list:
-        """Return the domain selecting the sessions of this space."""
+        """Return the domain selecting the sessions of this space.
+
+        Filing a chat by hand overrules the domain that would collect it, but
+        only for whoever filed it: a chat somebody shared and then filed into
+        a space of their own stays listed for the people they shared it with,
+        who cannot see that space at all.
+        """
         if not self.domain:
             return [('space_id', '=', self.id)]
-        return [*ast.literal_eval(self.domain), ('space_id', '=', False)]
+        return [*self._parsed_domain(), '!', ('space_id.user_id', '=', self.env.uid)]
 
     def _sidebar_spaces(self) -> AISpace:
         """Return the spaces of the current user plus the system ones."""
         return self.search(
             ['|', ('user_id', '=', self.env.uid), ('user_id', '=', False)]
         )
+
+    @api.model
+    def _unclaimed_session_domain(self) -> list:
+        """Return the domain of the chats no space collects.
+
+        A space is a filter rather than a folder, so what one collects is
+        listed there instead of a second time among the loose chats.
+        """
+        domain = [('space_id', '=', False)]
+        for space in self.search([('domain', '!=', False)]):
+            domain = expression.AND(
+                [domain, ['!'] + expression.normalize_domain(space._parsed_domain())]
+            )
+        return domain
 
     def _count_by_space(self, session_ids: list[int] | None = None) -> dict[int, int]:
         """Count the sessions each space of this set collects.
@@ -147,6 +222,11 @@ class AISpace(models.Model):
         return {str(space_id): count for space_id, count in counts.items()}
 
     @api.model
+    def fetch_general_domain(self) -> list:
+        """Return the domain of the chats the sidebar lists outside any space."""
+        return list(self._unclaimed_session_domain())
+
+    @api.model
     def fetch_spaces(self) -> list[dict]:
         """Return the spaces the sidebar shows the current user.
 
@@ -159,11 +239,31 @@ class AISpace(models.Model):
                 'name': space.name,
                 'icon': space.icon,
                 'agent_id': space.agent_id.id,
+                'agent_name': space.agent_id.display_name or '',
+                'instructions': space.instructions or '',
                 'system': bool(space.domain),
+                'pinned': space.pinned,
                 'session_domain': space._session_domain(),
             }
             for space in self._sidebar_spaces()
         ]
+
+    def mark_read(self) -> dict:
+        """Mark the unread chats of the current user in these spaces as read.
+
+        :return: the notification badge as it stands afterwards
+        """
+        sessions = self.env['muk_ai.session'].search(
+            expression.AND(
+                [
+                    expression.OR([space._session_domain() for space in self]),
+                    [('user_id', '=', self.env.uid)],
+                    [('notification_unread', '=', True)],
+                ]
+            )
+        )
+        sessions.dismiss_notifications()
+        return self.env['muk_ai.session'].notification_badge()
 
     @api.model
     def reorder(self, space_ids: list[int]) -> bool:
@@ -181,6 +281,18 @@ class AISpace(models.Model):
         counts = self.filtered('id')._count_by_space()
         for record in self:
             record.session_count = counts.get(record.id, 0)
+
+    def _compute_can_edit_domain(self) -> None:
+        """Tell the form who may write the domain of a system space.
+
+        The owner constraint waves system users through and refuses everybody
+        else, so the field follows that same rule instead of being readonly
+        for all and leaving an administrator unable to describe the space
+        they are creating.
+        """
+        editable = self.env.user._is_system()
+        for record in self:
+            record.can_edit_domain = editable
 
     # ----------------------------------------------------------
     # Constraints
@@ -223,14 +335,55 @@ class AISpace(models.Model):
                     )
                 )
 
+    @api.constrains('instructions', 'domain')
+    def _check_instructions(self) -> None:
+        """Keep instructions on personal spaces only.
+
+        A system space derives its chats from a domain, so it holds the chats
+        of everybody, filed there by nobody, and instructions stored on one
+        would reach chats their owners never handed them to.
+        """
+        for record in self:
+            if record.instructions and record.domain:
+                raise ValidationError(
+                    _(
+                        'The system space "%s" cannot carry instructions.',
+                        record.name,
+                    )
+                )
+
+    @api.constrains('pinned', 'domain')
+    def _check_pinned(self) -> None:
+        """Keep pinning on system spaces only.
+
+        A personal space is already ordered by hand through its sequence, so
+        pinning one would be a second and worse way to do what its grip
+        handle already does.
+        """
+        for record in self:
+            if record.pinned and not record.domain:
+                raise ValidationError(
+                    _(
+                        'The space "%s" is yours to order by hand and cannot '
+                        'be pinned.',
+                        record.name,
+                    )
+                )
+
     @api.constrains('domain')
     def _check_domain(self) -> None:
         """Reject a domain the session model cannot evaluate."""
-        sessions = self.env['muk_ai.session']
         for record in self.filtered('domain'):
             try:
-                sessions._where_calc(ast.literal_eval(record.domain))
-            except (SyntaxError, TypeError, ValueError, KeyError) as error:
+                self.env['muk_ai.session']._where_calc(record._parsed_domain())
+            except (
+                AssertionError,
+                SyntaxError,
+                TypeError,
+                ValueError,
+                KeyError,
+                NameError,
+            ) as error:
                 raise ValidationError(
                     _(
                         'The domain of "%(name)s" is not a valid session domain: %(error)s',
@@ -239,9 +392,43 @@ class AISpace(models.Model):
                     )
                 ) from error
 
+    @api.constrains('retention_mode', 'retention_days')
+    def _check_retention_days(self) -> None:
+        """Require a length from a space that keeps its chats for a while.
+
+        :raise ValidationError: when the mode asks for days and none are given
+        """
+        for record in self:
+            if record.retention_mode == 'days' and record.retention_days <= 0:
+                raise ValidationError(
+                    _(
+                        'Say how many days "%(name)s" keeps its chats for.',
+                        name=record.name,
+                    )
+                )
+
     # ----------------------------------------------------------
     # ORM
     # ----------------------------------------------------------
+
+    @api.ondelete(at_uninstall=False)
+    def _unlink_except_system(self) -> None:
+        """Refuse to delete a space its module maintains.
+
+        A system space is shipped as data and collects its chats through a
+        domain, so dropping one takes that view away from everybody at once
+        and nothing short of reinstalling brings it back. Uninstalling the
+        module that ships it still removes it.
+
+        :raise UserError: when the set holds a space that carries a domain
+        """
+        if system := self.filtered('domain'):
+            raise UserError(
+                _(
+                    'The space "%s" is maintained by its module and cannot be deleted.',
+                    system[0].name,
+                )
+            )
 
     def write(self, vals: dict) -> bool:
         """Release the chats a space can no longer hold after a change."""

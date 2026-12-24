@@ -1,7 +1,12 @@
 import { describe, expect, test } from '@odoo/hoot';
 import { animationFrame } from '@odoo/hoot-mock';
 import { Component, xml } from '@odoo/owl';
-import { mockService, mountWithCleanup, onRpc } from '@web/../tests/web_test_helpers';
+import {
+    mockService,
+    mountWithCleanup,
+    onRpc,
+    serverState,
+} from '@web/../tests/web_test_helpers';
 import { defineMailModels } from '@mail/../tests/mail_test_helpers';
 
 import { useAiSession } from '@muk_ai/chat/session/use_ai_session';
@@ -24,7 +29,7 @@ const SESSION_RECORD = {
     last_input_tokens: 0,
     context_window: 8000,
     total_cost: 0,
-    user_id: [4, 'Owner'],
+    user_id: [serverState.userId, 'Owner'],
     agent_id: false,
     override_approval_mode: false,
     effective_approval_mode: 'ask',
@@ -400,4 +405,21 @@ test('a failing regenerate is reported and the log survives', async () => {
     await session.onRegenerate();
     expect(session.state.events).toHaveLength(1);
     expect(notifications.some((m) => /Failed to regenerate/.test(m))).toBe(true);
+});
+
+test('a session read answering nothing falls back to a usable new chat', async () => {
+    makeBusMock();
+    makeNotificationMock();
+    class Harness extends Component {
+        static props = {};
+        static template = xml`<div class="mk_harness"/>`;
+        setup() {
+            this.session = useAiSession();
+        }
+    }
+    onRpc('muk_ai.session', 'read', () => []);
+    const harness = await mountWithCleanup(Harness, { props: {} });
+    expect(await harness.session.load(4242)).toBe(null);
+    expect(harness.session.state.sessionId).toBe(null);
+    expect(harness.session.state.readonly).toBe(false);
 });

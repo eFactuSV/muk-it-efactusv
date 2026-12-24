@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 
-from odoo.addons.muk_ai.providers.base import ProviderBase
+from odoo.exceptions import UserError
 
-REASONING_MODEL_PREFIXES = ('o1', 'o3', 'o4', 'gpt-5')
+from odoo.addons.muk_ai.providers.base import ProviderBase
+from odoo.addons.muk_ai.providers.region import CUSTOM, Region
+
+REASONING_MODEL_PREFIXES = ('gpt-5', 'gpt-6')
 
 
 class OpenAIProvider(ProviderBase):
@@ -12,12 +16,18 @@ class OpenAIProvider(ProviderBase):
 
     name = 'openai'
     label = 'OpenAI'
-    default_model = 'gpt-5-mini'
+    default_model = 'gpt-6.1-terra'
     default_url = 'https://api.openai.com/v1'
+    regions = (
+        Region('eu', 'Europe', 'https://eu.api.openai.com/v1'),
+        Region('us', 'United States', 'https://us.api.openai.com/v1'),
+        Region('mtls-eu', 'Europe (mTLS)', 'https://mtls-eu.api.openai.com/v1'),
+        CUSTOM,
+    )
 
     supports_web_search = True
-    supports_image_generation = True
     supports_code_interpreter = True
+    sandbox_files = True
 
     reasoning_error_tokens = ('reasoning', 'effort')
 
@@ -40,7 +50,6 @@ class OpenAIProvider(ProviderBase):
         on_delta=None,
         model=None,
         enable_web_search=False,
-        enable_image_generation=False,
         enable_code_interpreter=False,
         extra=None,
     ) -> dict:
@@ -73,27 +82,31 @@ class OpenAIProvider(ProviderBase):
         tools = list(tools_schema or [])
         if enable_web_search:
             tools.append({'type': 'web_search'})
-        if enable_image_generation:
-            tools.append({'type': 'image_generation'})
+        uploads = []
         if enable_code_interpreter:
+            uploads = self._upload_files(inputs, {'purpose': 'user_data'})
             tools.append(
                 {
                     'type': 'code_interpreter',
-                    'container': {'type': 'auto'},
+                    'container': {'type': 'auto', 'file_ids': uploads},
                 }
             )
         if tools:
             body['tools'] = tools
             body['parallel_tool_calls'] = True
-        return self._invoke_with_reasoning_retry(
-            model,
-            lambda callback: self._invoke(body, callback),
-            on_delta,
-            (
-                (body.get('reasoning', {}), ('effort',)),
-                (body, ('reasoning', 'include')),
-            ),
-        )
+        try:
+            return self._invoke_with_reasoning_retry(
+                model,
+                lambda callback: self._invoke(body, callback),
+                on_delta,
+                (
+                    (body.get('reasoning', {}), ('effort',)),
+                    (body, ('reasoning', 'include')),
+                ),
+            )
+        finally:
+            for file_id in uploads:
+                self._delete_file(file_id)
 
     # ----------------------------------------------------------
     # Reasoning
@@ -116,9 +129,14 @@ class OpenAIProvider(ProviderBase):
 
     @classmethod
     def _rewrite_attachments(cls, inputs) -> list:
-        """Rewrite attachment blocks to OpenAI form and drop thinking blocks."""
+        """Rewrite attachment blocks to their OpenAI form, dropping canonical-only ones.
+
+        This adapter forwards canonical content blocks verbatim, so a
+        ``muk_ai_`` block with no OpenAI counterpart is dropped here rather
+        than sent to be rejected.
+        """
         rewritten = []
-        for item in cls._strip_cache_markers(inputs):
+        for item in cls._wire_items(inputs):
             content = item.get('content') if isinstance(item, dict) else None
             if not isinstance(content, list):
                 rewritten.append(item)
@@ -128,12 +146,10 @@ class OpenAIProvider(ProviderBase):
                 if not isinstance(block, dict):
                     new_content.append(block)
                     continue
-                block_type = block.get('type')
+                block_type = block.get('type') or ''
                 if block_type == 'muk_ai_attachment':
                     new_content.append(cls._attachment_to_openai(block))
-                elif block_type == 'muk_ai_thinking':
-                    continue
-                else:
+                elif not block_type.startswith('muk_ai_'):
                     new_content.append(block)
             rewritten.append({**item, 'content': new_content})
         return rewritten
@@ -156,6 +172,8 @@ class OpenAIProvider(ProviderBase):
                 'file_data': f'data:{mimetype};base64,{block.get("data_b64", "")}',
             }
         text = block.get('inline_text') or ''
+        if key := block.get('attachment_id'):
+            mimetype = f'{mimetype}, attachment {key}'
         prefix = f'--- File: {filename} ({mimetype}) ---\n'
         if block.get('truncated'):
             text += '\n[truncated]'
@@ -164,21 +182,6 @@ class OpenAIProvider(ProviderBase):
     # ----------------------------------------------------------
     # Built-in tool output rendering
     # ----------------------------------------------------------
-
-    @staticmethod
-    def _render_image_call(item: dict) -> str:
-        """Render an image-generation call result as a Markdown image, or ``''``."""
-        if item.get('status') == 'failed':
-            return ''
-        result = (item.get('result') or '').strip()
-        if not result:
-            return ''
-        url = (
-            result
-            if result.startswith(('data:', 'http'))
-            else f'data:image/png;base64,{result}'
-        )
-        return f'\n\n![generated image]({url})\n\n'
 
     @staticmethod
     def _render_code_call(item: dict) -> str:
@@ -200,6 +203,48 @@ class OpenAIProvider(ProviderBase):
         if not parts:
             return ''
         return '\n\n' + '\n\n'.join(parts) + '\n\n'
+
+    def _inline_cited_files(self, text: str, carry: list) -> str:
+        """Download the sandbox files an answer cites and inline them as data links.
+
+        The carried message gets the same links, so the history keeps them.
+        """
+        parts = [
+            part
+            for item in carry
+            if item.get('type') == 'message'
+            for part in item.get('content') or []
+        ]
+        cited = {
+            part['text'][note['start_index'] : note['end_index']]: note
+            for part in parts
+            for note in part.get('annotations') or []
+            if note.get('type') == 'container_file_citation'
+        }
+        for ref, note in cited.items():
+            try:
+                mimetype, data = self._download(
+                    f'{self.api_url}/containers/{note["container_id"]}'
+                    f'/files/{note["file_id"]}/content',
+                    self.headers(),
+                    note.get('filename'),
+                )
+            except UserError:
+                continue
+            image = '!' if mimetype.startswith('image/') else ''
+            uri = f'data:{mimetype};base64,{data}'
+            linked = re.compile(rf'!?\[([^\]]*)\]\({re.escape(ref)}\)')
+
+            def inline(value: str) -> str:
+                """Point the links to the file, and a bare mention, at its data."""
+                return linked.sub(
+                    lambda match: f'{image}[{match.group(1)}]({uri})', value
+                ).replace(ref, f'{image}[{note.get("filename")}]({uri})')
+
+            text = inline(text)
+            for part in parts:
+                part['text'] = inline(part['text'])
+        return text
 
     # ----------------------------------------------------------
     # Parse
@@ -228,10 +273,6 @@ class OpenAIProvider(ProviderBase):
                 for content in line.get('content') or []:
                     if text := content.get('text'):
                         text_parts.append(text)
-            elif line_type == 'image_generation_call':
-                snippet = self._render_image_call(line)
-                if snippet:
-                    text_parts.append(snippet)
             elif line_type == 'code_interpreter_call':
                 snippet = self._render_code_call(line)
                 if snippet:
@@ -239,16 +280,16 @@ class OpenAIProvider(ProviderBase):
             elif text := line.get('text'):
                 text_parts.append(text)
         usage = payload.get('usage') or {}
+        details = usage.get('input_tokens_details') or {}
         result = {
-            'text': '\n'.join(text_parts).strip(),
+            'text': self._inline_cited_files('\n'.join(text_parts), output).strip(),
             'tool_calls': tool_calls,
             'carry_inputs': carry_inputs,
             'usage': self._usage(
                 input_tokens=usage.get('input_tokens'),
                 output_tokens=usage.get('output_tokens'),
-                cache_read_tokens=(usage.get('input_tokens_details') or {}).get(
-                    'cached_tokens'
-                ),
+                cache_read_tokens=details.get('cached_tokens'),
+                cache_write_tokens=details.get('cache_write_tokens'),
             ),
         }
         if payload.get('status') == 'incomplete':
@@ -272,27 +313,8 @@ class OpenAIProvider(ProviderBase):
         usage = {}
         truncation = None
         rendered_item_ids = set()
-        image_b64_by_item = {}
         for event in self._post_stream('/responses', body):
             event_type = event.get('type') or ''
-            if event_type == 'response.image_generation_call.partial_image':
-                b64 = event.get('partial_image_b64')
-                item_id = event.get('item_id')
-                if b64 and item_id:
-                    image_b64_by_item[item_id] = b64
-                continue
-            if event_type == 'response.image_generation_call.completed':
-                item_id = event.get('item_id')
-                b64 = image_b64_by_item.get(item_id)
-                if b64 and item_id not in rendered_item_ids:
-                    rendered_item_ids.add(item_id)
-                    snippet = self._render_image_call(
-                        {'status': 'completed', 'result': b64}
-                    )
-                    if snippet:
-                        text_parts.append(snippet)
-                        self._call_on_delta(on_delta, 'text', {'delta': snippet})
-                continue
             if event_type == 'response.output_text.delta':
                 delta = event.get('delta') or ''
                 if not delta:
@@ -348,15 +370,6 @@ class OpenAIProvider(ProviderBase):
                         carry_inputs.append(item)
                 elif item_type == 'reasoning':
                     carry_inputs.append(item)
-                elif item_type == 'image_generation_call':
-                    item_id = item.get('id')
-                    if not item.get('result') and item_id in image_b64_by_item:
-                        item = {**item, 'result': image_b64_by_item[item_id]}
-                    snippet = self._render_image_call(item)
-                    if snippet and item_id not in rendered_item_ids:
-                        rendered_item_ids.add(item_id)
-                        text_parts.append(snippet)
-                        self._call_on_delta(on_delta, 'text', {'delta': snippet})
                 elif item_type == 'code_interpreter_call':
                     snippet = self._render_code_call(item)
                     if snippet and item.get('id') not in rendered_item_ids:
@@ -382,15 +395,6 @@ class OpenAIProvider(ProviderBase):
                         )
                     ):
                         carry_inputs.append(item)
-                    elif item_type == 'image_generation_call':
-                        item_id = item.get('id')
-                        if not item.get('result') and item_id in image_b64_by_item:
-                            item = {**item, 'result': image_b64_by_item[item_id]}
-                        snippet = self._render_image_call(item)
-                        if snippet and item_id not in rendered_item_ids:
-                            rendered_item_ids.add(item_id)
-                            text_parts.append(snippet)
-                            self._call_on_delta(on_delta, 'text', {'delta': snippet})
                     elif item_type == 'code_interpreter_call':
                         snippet = self._render_code_call(item)
                         if snippet and item.get('id') not in rendered_item_ids:
@@ -419,16 +423,16 @@ class OpenAIProvider(ProviderBase):
                     '_parse_error': parse_error,
                 }
             )
+        details = usage.get('input_tokens_details') or {}
         result = {
-            'text': ''.join(text_parts).strip(),
+            'text': self._inline_cited_files(''.join(text_parts), carry_inputs).strip(),
             'tool_calls': tool_calls,
             'carry_inputs': carry_inputs,
             'usage': self._usage(
                 input_tokens=usage.get('input_tokens'),
                 output_tokens=usage.get('output_tokens'),
-                cache_read_tokens=(usage.get('input_tokens_details') or {}).get(
-                    'cached_tokens'
-                ),
+                cache_read_tokens=details.get('cached_tokens'),
+                cache_write_tokens=details.get('cache_write_tokens'),
             ),
         }
         if truncation is not None:
