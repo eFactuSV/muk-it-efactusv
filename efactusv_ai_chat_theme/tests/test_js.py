@@ -8,14 +8,15 @@ class TestHoot(HttpCase):
     """Run the HOOT tests of the theme."""
 
     # ----------------------------------------------------------
-    # Tests
+    # Helper
     # ----------------------------------------------------------
 
-    @no_retry
-    def test_hoot_efactusv_ai_chat_theme(self):
+    def _run_hoot(self, size: str, options: str = '') -> None:
+        """Run the tests in a window of that size, which the styles depend on."""
+        self.browser_size = size
         self.browser_js(
-            '/web/tests?headless&loglevel=2&preset=desktop&timeout=15000'
-            '&tag=efactusv_ai_chat_theme',
+            '/web/tests?headless&loglevel=2&timeout=15000'
+            f'&tag=efactusv_ai_chat_theme{options}',
             '',
             '',
             login='admin',
@@ -23,3 +24,15 @@ class TestHoot(HttpCase):
             success_signal='[HOOT] Test suite succeeded',
             error_checker=lambda message: '[HOOT]' not in message,
         )
+
+    # ----------------------------------------------------------
+    # Tests
+    # ----------------------------------------------------------
+
+    @no_retry
+    def test_hoot_efactusv_ai_chat_theme(self):
+        self._run_hoot('1366x768', '&preset=desktop')
+
+    @no_retry
+    def test_hoot_efactusv_ai_chat_theme_on_a_phone(self):
+        self._run_hoot('320x640')

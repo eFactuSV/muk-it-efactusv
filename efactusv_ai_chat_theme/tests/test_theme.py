@@ -12,6 +12,19 @@ from odoo.tools.misc import file_path
 from odoo.tools.template_inheritance import apply_inheritance_specs
 
 MODULE = 'efactusv_ai_chat_theme'
+BUNDLES = ('web.assets_web', 'web.assets_web_dark')
+
+# Classes of the chat and of the menus and the dialog it opens elsewhere in the page.
+ROOTS = (
+    'mk_chat',
+    'mk_window',
+    'mk_systray_menu',
+    'mk_agent_menu',
+    'mk_pill_menu',
+    'mk_tools_menu',
+    'mk_share_dialog',
+    'ef_header_menu',
+)
 
 SURFACES = ('bg', 'bg-muted', 'bg-soft', 'bg-raised', 'hover', 'select', 'user')
 CODE = ('text', 'comment', 'key', 'string', 'keyword', 'title', 'variable')
@@ -64,6 +77,10 @@ class TestTheme(TransactionCase):
         source = Path(file_path(f'{MODULE}/static/src'))
         cls.scss = {path.name: path.read_text() for path in source.rglob('*.scss')}
         cls.templates = sorted(source.rglob('*.xml'))
+        cls.bundles = {
+            name: cls.env['ir.qweb']._get_asset_bundle(name, js=False) for name in BUNDLES
+        }
+        cls.css = {name: bundle.preprocess_css() for name, bundle in cls.bundles.items()}
 
     # ----------------------------------------------------------
     # Helper
@@ -78,6 +95,17 @@ class TestTheme(TransactionCase):
         """Return the files of the theme in a bundle, in load order."""
         paths = self.env['ir.asset']._get_asset_paths(bundle, {})
         return [path[0] for path in paths if f'/{MODULE}/' in path[0]]
+
+    def _selectors(self, css: str) -> list[str]:
+        """Return the selectors of a compiled stylesheet, minus their arguments."""
+        css = re.sub(r'/\*.*?\*/|"[^"]*"|\'[^\']*\'', '', css, flags=re.DOTALL)
+        found = True
+        while found:
+            css, found = re.subn(r'\([^()]*\)', '', css)
+        css = re.sub(r'@keyframes ef-[\w-]+\s*\{(?:[^{}]*\{[^{}]*\})*\s*\}', '', css)
+        css = re.sub(r'@(?:media|container)\b[^{]*\{', '', css)
+        groups = re.findall(r'([^{};]+)\{', css)
+        return [selector.strip() for group in groups for selector in group.split(',')]
 
     def _fingerprint(self, root: etree._Element) -> Counter:
         """Return every attribute and class of a template, with how often it appears."""
@@ -111,7 +139,7 @@ class TestTheme(TransactionCase):
             pairs += [(4.5, '#ffffff', palette[fill], f'white / {fill}') for fill in FILLS]
             for minimum, ink, paper, label in pairs:
                 with self.subTest(theme=theme, pair=label):
-                    self.assertGreaterEqual(round(contrast(ink, paper), 2), minimum)
+                    self.assertGreaterEqual(contrast(ink, paper), minimum)
 
     def test_agent_colors(self):
         block = self.scss['modules.scss'].split('$ef-chat-agents: (')[1].split(');')[0]
@@ -128,6 +156,18 @@ class TestTheme(TransactionCase):
                 self.assertNotIn(':root', code)
                 self.assertNotRegex(code, r'\$o-[\w-]+\s*:')
                 self.assertNotRegex(code, r'@import|https?:|@font-face')
+
+    def test_compiled_selectors_stay_inside_the_chat(self):
+        inside = re.compile(rf'[\w.-]*\.(?:{"|".join(ROOTS)})(?![\w-])')
+        for name, bundle in self.bundles.items():
+            for sheet in bundle.stylesheets:
+                if f'/{MODULE}/' not in (sheet.url or ''):
+                    continue
+                with self.subTest(bundle=name, file=sheet.url):
+                    selectors = self._selectors(sheet.content)
+                    self.assertTrue(selectors)
+                    outside = [item for item in selectors if not inside.match(item)]
+                    self.assertFalse(outside)
 
     def test_variables_are_defined_and_used(self):
         code = '\n'.join(self.scss.values())
@@ -150,12 +190,10 @@ class TestTheme(TransactionCase):
         self.assertFalse({path.name for path in self.templates} - loaded)
 
     def test_bundles_compile(self):
-        for name in ('web.assets_web', 'web.assets_web_dark'):
+        for name, bundle in self.bundles.items():
             with self.subTest(bundle=name):
-                bundle = self.env['ir.qweb']._get_asset_bundle(name, js=False)
-                css = bundle.preprocess_css()
                 self.assertFalse(bundle.css_errors)
-                self.assertIn('--ef-hit', css)
+                self.assertIn('--ef-hit', self.css[name])
 
     def test_templates_keep_everything_of_the_original(self):
         root = Path(file_path('muk_ai/static/src'))
