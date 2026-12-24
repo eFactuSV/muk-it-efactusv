@@ -227,4 +227,16 @@
             }
         }
     }
+    @include ef-chat-short {
+        .mk_main_header,
+        .mk_search_bar {
+            min-height: 40px;
+            padding-block: 3px;
+        }
+        .mk_search_bar {
+            flex-wrap: nowrap;
+            gap: 0.125rem !important; // .gap-2
+            padding-inline: 0.5rem;
+        }
+    }
 }

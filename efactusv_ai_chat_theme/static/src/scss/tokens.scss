@@ -182,6 +182,13 @@ $ef-chat: '.mk_chat.mk_chat';
     white-space: nowrap;
 }
 
+// Ventana baja: móvil en horizontal o zoom del 200 % en un portátil.
+@mixin ef-chat-short {
+    @media (max-height: 30rem) {
+        @content;
+    }
+}
+
 // Escala común a claro y oscuro: retícula de 4 px, letra nunca menor de 12 px.
 @mixin ef-chat-scale {
     --ef-text-xs: 0.75rem;

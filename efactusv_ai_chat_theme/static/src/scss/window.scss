@@ -163,4 +163,41 @@
             }
         }
     }
+
+    // Con poca altura la subcabecera cabe en una línea: las píldoras se quedan en
+    // el icono y el contexto fijado se acorta, siempre con su botón de quitar.
+    @include ef-chat-short {
+        .mk_window_header {
+            min-height: 40px;
+        }
+        > .mk_window_actions {
+            height: 40px;
+        }
+        .mk_window_subheader {
+            flex-wrap: nowrap;
+            .mk_pill_label {
+                @include ef-chat-unseen;
+            }
+            .mk_pill_caret {
+                display: none;
+            }
+            .mk_ctx_chip {
+                min-width: 0;
+                .btn:not(.mk_ctx_unpin) {
+                    display: block !important; // .d-inline-flex
+                    overflow: hidden;
+                    text-overflow: ellipsis;
+                }
+                .mk_ctx_unpin {
+                    flex: none;
+                }
+            }
+            .mk_usage .mk_usage_pop {
+                max-height: calc(100dvh - 11rem);
+            }
+        }
+        .mk_window_composer {
+            padding: 0.25rem;
+        }
+    }
 }

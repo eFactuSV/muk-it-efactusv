@@ -461,4 +461,34 @@
             min-width: 40px;
         }
     }
+    @include ef-chat-short {
+        .mk_composer_wrap {
+            padding-bottom: calc(0.5rem + env(safe-area-inset-bottom));
+        }
+        .mk_usage .mk_usage_pop {
+            max-height: calc(100dvh - 7.25rem);
+            overflow-y: auto;
+        }
+        @container ef-main (max-width: 400px) {
+            .mk_usage .mk_usage_pop {
+                max-height: calc(100dvh - 9.75rem);
+            }
+        }
+        // Donde el segundo grupo ya no cabe entero en una fila, los dos se reparten
+        // como uno solo: los controles táctiles ocupan dos filas en vez de tres.
+        @container ef-main (max-width: 220px) {
+            .mk_composer_row {
+                column-gap: 0 !important; // .gap-2
+            }
+            .mk_composer_left,
+            .mk_composer_right,
+            .mk_composer_meta,
+            .mk_composer_meta_actions {
+                display: contents !important; // .d-flex
+            }
+            .mk_composer .mk_send {
+                margin-inline-start: auto;
+            }
+        }
+    }
 }

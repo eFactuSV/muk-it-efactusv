@@ -468,6 +468,17 @@ $ef-chat-column: 53rem; // 800 px de contenido + 24 px de margen por lado
             }
         }
     }
+    // Columna estrecha y ventana baja: el aviso, en las menos líneas posibles.
+    @include ef-chat-short {
+        @container ef-main (max-width: 400px) {
+            .mk_chat_share {
+                padding-inline: 0.5rem;
+            }
+            .mk_chat_share_edit {
+                white-space: nowrap;
+            }
+        }
+    }
     @media (prefers-reduced-motion: reduce) {
         .mk_turn:last-child,
         .mk_dots span,
