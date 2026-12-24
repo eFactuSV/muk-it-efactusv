@@ -368,10 +368,20 @@
             display: none;
         }
     }
-    // En columnas estrechas, el margen del móvil.
+    // En columnas estrechas, el margen del móvil. El panel del medidor se ancla a
+    // la fila entera: colgado del medidor se saldría por el borde de la pantalla.
     @container ef-main (max-width: 400px) {
         .mk_composer_wrap {
             padding-inline: 0.5rem;
+        }
+        .mk_composer_row {
+            position: relative;
+        }
+        .mk_composer_meta .mk_usage {
+            position: static;
+        }
+        .mk_composer_meta .mk_usage_pop {
+            inset-inline-end: 0;
         }
     }
 

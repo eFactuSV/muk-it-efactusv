@@ -108,6 +108,10 @@
             margin-left: 0;
             margin-inline-start: auto;
         }
+        // La ventana recorta lo que sobresale y ya deja 16 px a cada lado.
+        .mk_usage_pop {
+            max-width: calc(100vw - 2.75rem);
+        }
     }
 
     .mk_window_inner {
