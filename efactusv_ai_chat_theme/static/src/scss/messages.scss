@@ -282,10 +282,16 @@ $ef-chat-column: 53rem; // 800 px de contenido + 24 px de margen por lado
         background: linear-gradient(to top, var(--mk-bg), transparent);
         pointer-events: none;
     }
-    // Fuera de la columna cuando hay margen; si no, en la esquina.
+    // Fuera de la columna cuando hay margen; si no, en la esquina. Nunca sale de
+    // la conversación: si esta es más baja que el botón, lo recorta por igual
+    // arriba y abajo en lugar de dejarlo encima de otros controles.
+    .mk_messages_wrap,
+    .mk_window_body {
+        overflow: clip;
+    }
     .mk_scroll_bottom {
         right: #{'max(0.75rem, calc(50% - 29.5rem))'};
-        bottom: 0.75rem;
+        bottom: #{'min(0.75rem, calc(50% - 18px))'};
         width: 36px;
         height: 36px;
         border-color: var(--mk-border-strong);
@@ -420,6 +426,7 @@ $ef-chat-column: 53rem; // 800 px de contenido + 24 px de margen por lado
             }
         }
         .mk_scroll_bottom {
+            bottom: #{'min(0.75rem, calc(50% - 20px))'};
             width: 40px;
             height: 40px;
         }
