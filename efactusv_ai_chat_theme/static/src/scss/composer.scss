@@ -2,6 +2,49 @@
 // La plantilla layout.xml lleva las píldoras y el medidor a esa barra.
 
 #{$ef-chat} {
+    // Reparto de la altura. Primero cede la conversación, hasta cero; después, lo
+    // que otros módulos acoplan encima (modules.scss), los adjuntos, el texto y la
+    // zona que contiene a ambos, cada uno con su desplazamiento. Los factores de
+    // encogido tan dispares fijan ese orden. La barra de acciones no encoge nunca
+    // y, si algo no cupiera, sobresaldría por arriba: Enviar queda a la vista.
+    .mk_messages_wrap,
+    .mk_window_body {
+        flex-basis: 0%;
+    }
+    .mk_composer_wrap,
+    .mk_window_composer,
+    .mk_composer_host,
+    .mk_composer {
+        justify-content: flex-end;
+        min-height: 0;
+    }
+    .mk_composer_wrap,
+    .mk_window_composer,
+    .mk_composer_host {
+        display: flex;
+        flex-direction: column;
+    }
+    .mk_composer {
+        // Por debajo de unos 500 px de alto lo escrito deja sitio a la conversación:
+        // hay que poder leerla y decidir en ella aunque quede un borrador.
+        --ef-written: #{'max(36px, calc(100dvh - 14.5rem))'};
+        .mk_composer_layout {
+            min-height: 36px;
+            max-height: var(--ef-written);
+            overflow-y: auto;
+        }
+        .mk_attachments {
+            flex-shrink: 9999;
+            min-height: calc(44px + 0.25rem); // una fila de fichas
+        }
+        textarea {
+            overflow-y: auto !important; // el JS original lo fija en línea
+        }
+        .mk_composer_row {
+            flex: none;
+        }
+    }
+
     .mk_composer_wrap {
         max-width: 53rem;
         padding: 0 1.5rem 1rem;
@@ -381,6 +424,9 @@
     @container ef-main (max-width: 400px) {
         .mk_composer_wrap {
             padding-inline: 0.5rem;
+        }
+        .mk_composer {
+            --ef-written: #{'max(36px, calc(100dvh - 17.5rem))'};
         }
         .mk_composer_row {
             position: relative;

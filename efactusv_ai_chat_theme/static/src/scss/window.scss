@@ -11,10 +11,9 @@
 }
 
 #{$ef-chat} {
-    // Solo la conversación cede altura; cabecera y compositor no se recortan.
+    // Las cabeceras no ceden altura; el compositor, solo la de lo escrito.
     > .mk_window_header,
-    > .mk_window_subheader,
-    > .mk_window_composer {
+    > .mk_window_subheader {
         flex: 0 0 auto;
     }
 

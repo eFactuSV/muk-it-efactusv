@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-    Cambios de estructura: dos nodos cambian de sitio, sin perder ningún
+    Cambios de estructura: cuatro nodos cambian de sitio, sin perder ningún
     atributo, y un menú recibe una clase propia para poder darle estilo.
 -->
 <templates xml:space="preserve">
@@ -17,6 +17,14 @@
     <t t-inherit="muk_ai.ChatComposer" t-inherit-mode="extension">
         <xpath expr="//button[hasclass('mk_send')]" position="before">
             <xpath expr="//div[hasclass('mk_composer_meta')]" position="move"/>
+        </xpath>
+        <!-- Adjuntos y texto comparten una zona que encoge y se desplaza cuando
+             falta altura; la barra de acciones sale de ella para no encoger. -->
+        <xpath expr="//div[hasclass('mk_composer_layout')]" position="after">
+            <xpath expr="//div[hasclass('mk_composer_row')]" position="move"/>
+        </xpath>
+        <xpath expr="//div[hasclass('mk_composer_layout')]/textarea" position="before">
+            <xpath expr="//div[hasclass('mk_attachments')]" position="move"/>
         </xpath>
     </t>
 

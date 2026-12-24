@@ -58,8 +58,12 @@ $ef-chat-agents: (
             min-height: 28px;
             font-size: var(--ef-text-sm);
         }
+        // Acoplada al compositor cede altura antes que lo escrito.
         &.mk_run_card_docked {
+            flex: 0 9999 auto;
+            min-height: 42px;
             margin: 0 0 0.5rem;
+            overflow-y: auto !important; // .overflow-hidden
         }
     }
     .mk_run_row {
@@ -109,8 +113,10 @@ $ef-chat-agents: (
 
     @container ef-main (max-width: 560px) {
         .mk_wait_bar {
+            flex: 0 9999 auto;
             flex-wrap: wrap;
             row-gap: 0.5rem !important; // .gap-2
+            overflow-y: auto;
             > .d-flex {
                 flex-basis: calc(100% - 2rem);
             }
