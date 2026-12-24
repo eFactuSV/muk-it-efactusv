@@ -450,6 +450,54 @@ for (const surface of Object.keys(SURFACES)) {
     });
 }
 
+for (const surface of Object.keys(SURFACES)) {
+    test(`a long draft never hides the conversation of a ${surface}`, async () => {
+        mockChat();
+        const chat = await SURFACES[surface].mount();
+        // The record the chat is about takes a second line below the header of a window.
+        chat.session.state.viewContext = {
+            kind: 'record',
+            model: 'account.move',
+            id: 7,
+            display_name: NUMBER,
+        };
+        await write(chat, { files: 8, lines: 12 });
+        const hidden = [];
+        for (const size of sizes(surface, [window.innerHeight])) {
+            if (queryFirst('.mk_messages').getBoundingClientRect().height < 20) {
+                hidden.push(size);
+            }
+        }
+        expect(hidden).toEqual([]);
+    });
+}
+
+test('the search keeps room to write next to its buttons in any column', async () => {
+    mockChat();
+    const chat = await mountChat();
+    chat.state.searchOpen = true;
+    await animationFrame();
+    const faults = {};
+    for (const query of ['Hello', 'Nothing like this']) {
+        await click('.mk_search_input');
+        await edit(query);
+        await animationFrame();
+        for (let width = 194; width <= Math.min(400, window.innerWidth); width++) {
+            setColumn(width);
+            if (queryFirst('.mk_search_input').clientWidth < 40) {
+                faults.field = `up to ${width} px`;
+            }
+            const bar = queryFirst('.mk_search_bar');
+            for (const item of queryAll('.mk_search_counter, .mk_search_bar button')) {
+                if (!isInside(item, bar) || item.scrollWidth > item.offsetWidth) {
+                    faults[item.className] = `up to ${width} px`;
+                }
+            }
+        }
+    }
+    expect(faults).toEqual({});
+});
+
 test('a pill keeps its name when only its icon fits', async () => {
     mockChat();
     await mountWindow();
