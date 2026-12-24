@@ -130,13 +130,19 @@
     }
 
     // Búsqueda en la conversación
+    // El campo encoge hasta 8rem; más estrecho, los botones pasan a otra fila en
+    // lugar de salirse de la columna.
     .mk_search_bar {
+        flex-wrap: wrap;
+        justify-content: flex-end;
         min-height: 48px;
         padding: 0.5rem 0.75rem;
         border-bottom: 1px solid var(--mk-border);
         background: var(--mk-bg-muted);
     }
     .mk_search_field {
+        flex: 1 1 8rem;
+        min-width: 0;
         height: 32px;
         max-width: 26rem;
         border: 1px solid var(--ef-control);
@@ -148,6 +154,7 @@
         }
     }
     .mk_search_input {
+        min-width: 0;
         height: 24px;
         color: var(--mk-text);
         font-size: var(--ef-text-sm);
