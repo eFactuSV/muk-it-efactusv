@@ -337,6 +337,26 @@ test('every control of the floating composer gets its click', async () => {
     expect(composerFaults(queryFirst('.mk_composer'))).toEqual([]);
 });
 
+test('the loading notice of Odoo leaves the centre of Send free in a window', async () => {
+    mockChat();
+    await mountWindow();
+    const notice = document.createElement('span');
+    notice.className = 'o_loading_indicator';
+    notice.textContent = 'Loading';
+    getFixture().append(notice);
+    const covered = [];
+    for (const size of sizes('window', [window.innerHeight, ...HEIGHTS])) {
+        // The window rests on the bottom edge of the screen, as the notice does.
+        const { bottom } = queryFirst('.mk_window').getBoundingClientRect();
+        const { y, height } = queryFirst('.mk_send').getBoundingClientRect();
+        if (bottom - (y + height / 2) <= notice.offsetHeight) {
+            covered.push(size);
+        }
+    }
+    expect(notice.offsetHeight).toBeGreaterThan(20);
+    expect(covered).toEqual([]);
+});
+
 for (const surface of Object.keys(SURFACES)) {
     for (const [action, { method, status, files, lines }] of Object.entries(ACTIONS)) {
         test(`every action stays in reach in a low ${surface}: ${action}`, async () => {

@@ -139,8 +139,10 @@
         }
     }
 
+    // Odoo muestra «Cargando» en la esquina inferior derecha de la pantalla, encima
+    // de la ventana: el margen de abajo deja libre el centro de Enviar.
     .mk_window_composer {
-        padding: 0.5rem;
+        padding: 0.125rem 0.5rem 0.875rem;
         border-top: 0;
         background: var(--mk-bg);
         .mk_composer {
@@ -197,7 +199,7 @@
             }
         }
         .mk_window_composer {
-            padding: 0.25rem;
+            padding: 0 0.25rem 0.5625rem;
         }
     }
 }
