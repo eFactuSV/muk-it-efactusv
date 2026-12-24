@@ -58,9 +58,11 @@ $ef-chat-agents: (
             min-height: 28px;
             font-size: var(--ef-text-sm);
         }
-        // Acoplada al compositor cede altura antes que lo escrito.
+        // La tarjeta cede más que el borrador, sin limitarla a una fracción fija
+        // de la pantalla. Se reserva sitio para las dos filas táctiles y las barras.
         &.mk_run_card_docked {
-            flex: 0 9999 auto;
+            flex-shrink: 2;
+            max-height: #{'max(42px, 100dvh - 19.5rem)'};
             min-height: 42px;
             margin: 0 0 0.5rem;
             overflow-y: auto !important; // .overflow-hidden
@@ -112,6 +114,17 @@ $ef-chat-agents: (
     }
 
     @container ef-main (max-width: 560px) {
+        // El nombre del chat padre se acorta dentro de su botón. Si se recorta
+        // el contenedor, el centro del botón puede quedar fuera de la columna.
+        .mk_run_bar .text-truncate:has(> .mk_run_bar_parent) {
+            display: flex;
+            align-items: center;
+            gap: 0.25rem;
+        }
+        .mk_run_bar_parent {
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
         .mk_wait_bar {
             flex: none;
             flex-wrap: wrap;
@@ -128,13 +141,6 @@ $ef-chat-agents: (
         }
         .mk_run_row .mk_run_row_body {
             padding-inline: 0.75rem;
-        }
-    }
-    // En una ventana baja, lo acoplado se queda en una sexta parte de su alto y se
-    // desplaza: encima tiene que seguir viéndose la conversación.
-    @include ef-chat-short {
-        .mk_run_card_docked {
-            max-height: #{'max(42px, 16dvh)'};
         }
     }
     // La espera vuelve entonces a una sola línea: lo que se desplaza es el texto y

@@ -67,12 +67,9 @@ debajo de 300 px, la fecha de cada mensaje ocupa su propia línea.
 ## Poca altura
 
 Un móvil en horizontal o el zoom del 200 % dejan la ventana en 300 o 450 px de alto. La
-altura se cede siempre en este orden:
-
-1. la conversación;
-2. lo que otros módulos acoplan sobre el compositor, salvo los botones de la espera;
-3. los adjuntos;
-4. el texto escrito.
+conversación cede primero y conserva espacio para una línea cuando cabe. La tarjeta de
+subagentes y el borrador se reparten el resto. Dentro del borrador se reducen primero los
+adjuntos y después el texto.
 
 Cada parte se desplaza por dentro y la barra de acciones no encoge nunca: Enviar, encolar
 y detener quedan a la vista. Para eso `layout.xml` saca la barra de `.mk_composer_layout`
@@ -86,11 +83,11 @@ en ella con un borrador a medias, y las listas y paneles que se abren hacia arri
 quedan en el hueco que hay sobre el compositor. Todo se mide con `100dvh`, que descuenta
 las barras del navegador del móvil.
 
-Con 480 px de alto o menos (`ef-chat-short`) las cabeceras miden 40 px, la tarjeta de
-subagentes no pasa de una sexta parte de la ventana, la búsqueda se queda en una fila y
-las píldoras de la flotante, en el icono, sin perder su nombre para los lectores de
-pantalla. La barra de espera se compacta desde 560 px: se desplaza su texto y los dos
-botones siguen a la vista. A partir de 600 px de alto no cambia nada.
+Con 480 px de alto o menos (`ef-chat-short`) las cabeceras tienen un mínimo de 40 px,
+la búsqueda se queda en una fila y las píldoras de la flotante conservan el icono y
+su nombre para los lectores de pantalla. La barra de espera se compacta desde 560 px: se desplaza su texto y los dos
+botones siguen a la vista. Con 320 px de alto y una tarjeta acoplada, el historial
+puede quedar sin espacio hasta que se amplíe la ventana o termine la tarea.
 
 ## Al actualizar `muk_ai`
 
