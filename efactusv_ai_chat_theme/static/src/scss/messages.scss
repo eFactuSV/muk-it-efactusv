@@ -432,6 +432,35 @@ $ef-chat-column: 53rem; // 800 px de contenido + 24 px de margen por lado
             min-height: 40px;
         }
     }
+    // Por debajo de 300 px la fecha no cabe junto a los botones y se saldría por
+    // un lado: ocupa su propia línea, encima de ellos.
+    @container ef-main (max-width: 300px) {
+        .mk_bubble:has(> .mk_msg_meta) {
+            margin-bottom: 3.25rem;
+        }
+        .mk_bubble_user,
+        .mk_bubble_assistant {
+            .mk_msg_meta {
+                flex-direction: column;
+                align-items: flex-end;
+                gap: 0;
+                height: auto;
+                margin-top: 0.25rem;
+            }
+            .mk_msg_time {
+                margin-inline-end: 0;
+                line-height: 1rem;
+            }
+        }
+        .mk_bubble_assistant .mk_msg_meta {
+            align-items: flex-start;
+        }
+        @include ef-chat-touch {
+            .mk_bubble:has(> .mk_msg_meta) {
+                margin-bottom: 3.75rem;
+            }
+        }
+    }
     @media (prefers-reduced-motion: reduce) {
         .mk_turn:last-child,
         .mk_dots span,
