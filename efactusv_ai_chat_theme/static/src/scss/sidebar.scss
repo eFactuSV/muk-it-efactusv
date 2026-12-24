@@ -230,14 +230,6 @@
                 &:hover {
                     background: var(--mk-bg);
                 }
-                &.text-danger {
-                    color: var(--mk-text-muted) !important; // Odoo lo fija con !important
-                }
-                &.text-danger:hover,
-                &.text-danger:focus-visible {
-                    background-color: var(--mk-bg) !important;
-                    color: var(--mk-danger) !important;
-                }
             }
         }
         &:not(:hover):not(:focus-within) .mk_sidebar_actions {
@@ -342,19 +334,26 @@
             &:hover {
                 background: var(--mk-bg);
             }
-            &.text-danger {
-                color: var(--mk-text-muted) !important;
-            }
-            &.text-danger:hover,
-            &.text-danger:focus-visible {
-                background-color: var(--mk-bg) !important;
-                color: var(--mk-danger) !important;
-            }
         }
         &:focus-within .mk_space_actions {
             display: flex;
         }
     }
+
+    // Eliminar solo se tiñe de rojo al apuntarlo o enfocarlo. Odoo fija los
+    // colores de .text-danger con !important.
+    .mk_sidebar_actions,
+    .mk_space_actions {
+        .btn.text-danger {
+            color: var(--mk-text-muted) !important;
+            &:hover,
+            &:focus-visible {
+                background-color: var(--mk-bg) !important;
+                color: var(--mk-danger) !important;
+            }
+        }
+    }
+
     .mk_space_auto {
         color: var(--mk-text-muted);
         .mk_space_read {

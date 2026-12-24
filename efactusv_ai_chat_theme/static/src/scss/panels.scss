@@ -326,9 +326,11 @@
             &.mk_att_card_image {
                 @include ef-chat-attachment-row;
             }
-            &:has(.mk_att_card_download) .mk_att_card_info,
+            &:has(.mk_att_card_download) .mk_att_card_info {
+                padding-inline-end: 3rem !important; // .px-2
+            }
             &.mk_att_card_image:has(.mk_att_card_download)::after {
-                padding-inline-end: 3rem !important;
+                padding-inline-end: 3rem;
             }
             .mk_att_card_download,
             &.mk_att_card_image .mk_att_card_download {
