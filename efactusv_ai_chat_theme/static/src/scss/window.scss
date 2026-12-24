@@ -18,19 +18,24 @@
         flex: 0 0 auto;
     }
 
-    // La cabecera es un control para plegar, no un cartel: superficie neutra.
+    // Azul de marca: la ventana flota sobre cualquier pantalla de Odoo y debe
+    // distinguirse de ella a la primera, también plegada.
     .mk_window_header {
         min-height: 44px;
         gap: 0.5rem;
         padding: 0.375rem 0.625rem;
-        border-bottom: 1px solid var(--mk-border);
-        background: var(--mk-bg-muted);
-        color: var(--mk-text);
+        border-bottom: 0;
+        border-radius: inherit;
+        border-end-start-radius: 0;
+        border-end-end-radius: 0;
+        background: var(--ef-fill-press);
+        color: #fff;
         &:hover {
-            background: var(--ef-hover);
+            background: var(--ef-fill-hover);
         }
         &:focus-visible {
-            outline-offset: -2px;
+            outline-color: #fff;
+            outline-offset: -4px;
         }
         .mk_avatar[class*='mk_state_'] {
             width: 24px;
@@ -38,16 +43,13 @@
             font-size: 0.6875rem;
         }
         .mk_window_title {
-            color: var(--mk-text);
+            color: #fff;
             font-size: var(--ef-text-md);
             font-weight: 600;
             text-align: start;
         }
         // Hueco para las acciones, que la plantilla saca del botón.
         padding-inline-end: calc(3 * var(--ef-hit) + 0.75rem);
-    }
-    &.mk_window_min .mk_window_header {
-        border-bottom: 0;
     }
     > .mk_window_actions {
         position: absolute;
@@ -61,10 +63,15 @@
         margin: 0;
         .mk_window_btn {
             @include ef-chat-icon-button;
+            color: #fff;
             cursor: pointer;
             &:hover {
-                background: var(--mk-bg);
-                color: var(--mk-text);
+                background: rgba(255, 255, 255, 0.18);
+                color: #fff;
+            }
+            &:focus-visible {
+                outline-color: #fff;
+                outline-offset: -3px;
             }
         }
     }

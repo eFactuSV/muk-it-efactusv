@@ -1,6 +1,6 @@
 {
     'name': 'eFactuSV AI Chat Theme',
-    'summary': 'Enterprise workspace look for the MuK AI chat',
+    'summary': 'eFactuSV look for the MuK AI chat',
     'description': '''
         Restyles the MuK AI chat, its floating window and its systray menu as a
         compact, accessible workspace. SCSS and template inheritance only: no

@@ -28,6 +28,24 @@ $ef-chat-column: 53rem; // 800 px de contenido + 24 px de margen por lado
         margin-bottom: 0.75rem;
     }
 
+    // Los anillos de la marca firman cada respuesta en el margen de la columna.
+    // Solo donde sobra sitio: el texto no se desplaza ni pierde ancho.
+    @container ef-main (min-width: 58rem) {
+        .mk_turn_assistant {
+            position: relative;
+            &::before {
+                content: '';
+                position: absolute;
+                top: 0;
+                inset-inline-start: -2.25rem;
+                width: 1.5rem;
+                height: 1.5rem;
+                background: url('/efactusv_ai_chat_theme/static/src/img/rings.svg') center /
+                    contain no-repeat;
+            }
+        }
+    }
+
     // La fila de hora y acciones cuelga de cada mensaje; este margen la aloja.
     .mk_bubble {
         margin-bottom: 2.125rem;

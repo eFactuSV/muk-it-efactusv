@@ -18,6 +18,8 @@ conversación se lee como un expediente:
 - El relleno azul se reserva para la acción que compromete: crear, enviar o aprobar.
 - Cada color tiene un significado: azul, selección y enlaces; cian, actividad en
   curso; ámbar, la conversación le espera a usted; rojo, error o acción destructiva.
+- Los anillos de la marca firman cada respuesta en el margen, cuando la columna deja
+  sitio, y la ventana flotante lleva la cabecera en el azul profundo de eFactuSV.
 - Las acciones del último turno están siempre a la vista. Las de los anteriores
   aparecen al pasar el cursor o al enfocarlas y, en pantallas táctiles, siempre.
 
