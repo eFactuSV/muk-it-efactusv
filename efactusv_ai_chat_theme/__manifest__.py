@@ -4,7 +4,7 @@
     'description': '''
         Restyles the MuK AI chat, its floating window and its systray menu as a
         compact, accessible workspace. SCSS and template inheritance only: no
-        JavaScript, no Python, no data. Uninstalling it restores the original.
+        JavaScript files, no Python, no data. Uninstalling it restores the original.
     ''',
     'version': '18.0.1.0.0',
     'category': 'Productivity',

@@ -4,9 +4,9 @@ Cambia el aspecto del chat de `muk_ai`: la acción `/odoo/ai`, la ventana flotan
 el menú del systray y lo que insertan ahí `muk_ai_skills`, `muk_ai_schedule` y
 `muk_ai_subagents`. No toca Discuss, el chatter ni el resto de Odoo.
 
-Está hecho solo con SCSS y herencia de plantillas. No tiene JavaScript, Python, datos
-ni dependencias nuevas, y no añade textos visibles. Al desinstalarlo vuelve el chat
-original.
+Está hecho solo con SCSS y herencia de plantillas. No tiene archivos JavaScript, Python,
+datos ni dependencias nuevas, y no añade textos visibles. Al desinstalarlo vuelve el
+chat original.
 
 ## Idea
 
@@ -83,8 +83,8 @@ nueva se ve con el estilo original y los colores del tema.
 
 Los controles que el original solo atendía con el ratón también responden al teclado:
 abrir un chat (Intro), plegar espacios, abrir adjuntos y usar los botones de la ventana
-flotante (Intro o Espacio). Cada atajo repite el clic del propio elemento, así que la
-lógica sigue siendo la de `muk_ai`.
+flotante (Intro o Espacio). Cada atajo es una expresión corta en `accessibility.xml` que
+repite el clic del propio elemento, así que la lógica sigue siendo la de `muk_ai`.
 
 ## Requisitos
 
