@@ -70,7 +70,7 @@ Un móvil en horizontal o el zoom del 200 % dejan la ventana en 300 o 450 px de 
 altura se cede siempre en este orden:
 
 1. la conversación;
-2. lo que otros módulos acoplan sobre el compositor;
+2. lo que otros módulos acoplan sobre el compositor, salvo los botones de la espera;
 3. los adjuntos;
 4. el texto escrito.
 
@@ -86,9 +86,11 @@ en ella con un borrador a medias, y las listas y paneles que se abren hacia arri
 quedan en el hueco que hay sobre el compositor. Todo se mide con `100dvh`, que descuenta
 las barras del navegador del móvil.
 
-Con 480 px de alto o menos (`ef-chat-short`) las cabeceras miden 40 px, lo acoplado no
-pasa de una sexta parte de la ventana y las píldoras de la flotante se quedan en el
-icono, sin perder su nombre para los lectores de pantalla. Con más altura no cambia nada.
+Con 480 px de alto o menos (`ef-chat-short`) las cabeceras miden 40 px, la tarjeta de
+subagentes no pasa de una sexta parte de la ventana, la búsqueda se queda en una fila y
+las píldoras de la flotante, en el icono, sin perder su nombre para los lectores de
+pantalla. La barra de espera se compacta desde 560 px: se desplaza su texto y los dos
+botones siguen a la vista. A partir de 600 px de alto no cambia nada.
 
 ## Al actualizar `muk_ai`
 
@@ -147,7 +149,9 @@ botón del compositor reciba su clic en columnas de 190 a 900 px, que una aproba
 muestre entero el nombre del registro, que el botón de copiar no tape el código y que el
 panel del medidor quepa. También reduce el chat y la ventana flotante hasta 256 px de
 pantalla, con adjuntos, texto largo, mensajes en cola y el botón de detener, y comprueba
-que cada acción recibe su clic y que se llega a cada adjunto y al texto.
+que cada acción recibe su clic, que se llega a cada adjunto y al texto y que un borrador
+largo no esconde la conversación.
 
-`tests/test_js.py` lo ejecuta en una ventana de escritorio, en una de 320 px de ancho y en
-otra de 320 px de alto, porque los estilos dependen del tamaño real.
+`tests/test_js.py` lo ejecuta en una ventana de escritorio, en una de 320 px de ancho, en
+otra de 320 px de alto y en una de 320 × 500 px, justo por encima de la altura baja,
+porque los estilos dependen del tamaño real.
