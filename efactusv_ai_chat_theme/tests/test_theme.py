@@ -104,8 +104,19 @@ class TestTheme(TransactionCase):
             css, found = re.subn(r'\([^()]*\)', '', css)
         css = re.sub(r'@keyframes ef-[\w-]+\s*\{(?:[^{}]*\{[^{}]*\})*\s*\}', '', css)
         css = re.sub(r'@(?:media|container)\b[^{]*\{', '', css)
+        css = re.sub(r'\[[^\]]*\]', '', css)
         groups = re.findall(r'([^{};]+)\{', css)
         return [selector.strip() for group in groups for selector in group.split(',')]
+
+    def _outside(self, css: str) -> list[str]:
+        """Return the selectors that may match something outside the chat.
+
+        A selector stays inside when its first element is a root and the rest hangs
+        from it: a sibling of the root is another part of the page.
+        """
+        root = rf'[\w.-]*\.(?:{"|".join(ROOTS)})(?![\w-])[^\s>+~]*'
+        inside = re.compile(rf'{root}(?![^\s>+~])(?!\s*[+~])')
+        return [item for item in self._selectors(css) if not inside.match(item)]
 
     def _fingerprint(self, root: etree._Element) -> Counter:
         """Return every attribute and class of a template, with how often it appears."""
@@ -158,16 +169,39 @@ class TestTheme(TransactionCase):
                 self.assertNotRegex(code, r'@import|https?:|@font-face')
 
     def test_compiled_selectors_stay_inside_the_chat(self):
-        inside = re.compile(rf'[\w.-]*\.(?:{"|".join(ROOTS)})(?![\w-])')
         for name, bundle in self.bundles.items():
             for sheet in bundle.stylesheets:
                 if f'/{MODULE}/' not in (sheet.url or ''):
                     continue
                 with self.subTest(bundle=name, file=sheet.url):
-                    selectors = self._selectors(sheet.content)
-                    self.assertTrue(selectors)
-                    outside = [item for item in selectors if not inside.match(item)]
-                    self.assertFalse(outside)
+                    self.assertTrue(self._selectors(sheet.content))
+                    self.assertFalse(self._outside(sheet.content))
+
+    def test_a_selector_that_leaves_the_chat_is_caught(self):
+        outside = (
+            'button',
+            '.o_list_view .mk_chat button',
+            '.mk_chatter button',
+            '.mk_chat + .o_list_view button',
+            '.mk_chat ~ .o_form_view input',
+            '.mk_chat.mk_chat.show+.o_list_view',
+            '.mk_window:not(.mk_chat .btn) ~ .o_form_view',
+            '.mk_chat[class*="mk_"] + .o_list_view',
+            '.mk_chat .btn, .mk_chat ~ .btn',
+        )
+        inside = (
+            '.mk_chat',
+            '.mk_chat.mk_chat.mk_window .mk_tool',
+            '.mk_chat > .mk_tool + .mk_tool',
+            '.mk_chat .mk_tool:has(~ .mk_tool) ~ .mk_tool:hover',
+            '.mk_pill_menu .dropdown-item, .mk_window>button',
+        )
+        for selector in outside:
+            with self.subTest(selector=selector):
+                self.assertTrue(self._outside(f'{selector} {{}}'))
+        for selector in inside:
+            with self.subTest(selector=selector):
+                self.assertFalse(self._outside(f'{selector} {{}}'))
 
     def test_variables_are_defined_and_used(self):
         code = '\n'.join(self.scss.values())
