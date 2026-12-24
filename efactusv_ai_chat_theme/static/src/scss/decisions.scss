@@ -15,6 +15,17 @@
         line-height: 1.5;
     }
 
+    // Lo que se va a aprobar se lee entero: los nombres e identificadores largos
+    // se parten dentro de la tarjeta.
+    .mk_ask_body,
+    .mk_ask_preview,
+    .mk_run_ask {
+        &,
+        code {
+            overflow-wrap: anywhere; // en <code>, Bootstrap solo pone break-word
+        }
+    }
+
     .mk_ask_card {
         overflow: hidden;
         .mk_ask_head,
@@ -31,6 +42,7 @@
             }
             .small {
                 font-weight: 400;
+                overflow-wrap: anywhere;
             }
         }
         .mk_ask_toggle {
@@ -138,7 +150,6 @@
             border-spacing: 0;
             border-radius: var(--ef-radius);
             font-variant-numeric: tabular-nums;
-            overflow-wrap: anywhere;
             th,
             td {
                 padding: 0.5rem 0.75rem;
@@ -150,6 +161,7 @@
                 color: var(--mk-text-muted);
                 font-size: var(--ef-text-xs);
                 letter-spacing: 0;
+                overflow-wrap: normal;
                 text-transform: none;
                 &:first-child {
                     width: 34%;
@@ -304,6 +316,15 @@
         // Aprobar ocupa su propia fila: es la decisión principal.
         .mk_ask_card .mk_ask_actions .btn-primary {
             flex-basis: 100%;
+        }
+    }
+    // Y en las más estrechas, el modelo y el cambio de vista bajan de fila.
+    @container ef-main (max-width: 280px) {
+        .mk_ask_card .mk_ask_head {
+            flex-wrap: wrap;
+            strong {
+                flex: 1 1 0;
+            }
         }
     }
     @include ef-chat-touch {
