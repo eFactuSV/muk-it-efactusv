@@ -17,7 +17,6 @@ class AIProvider(models.Model):
         on_delta=None,
         model=None,
         enable_web_search=False,
-        enable_image_generation=False,
         enable_code_interpreter=False,
         cache_key=None,
         reasoning_effort=None,
@@ -36,13 +35,12 @@ class AIProvider(models.Model):
                 on_delta=on_delta,
                 model=model,
                 enable_web_search=enable_web_search,
-                enable_image_generation=enable_image_generation,
                 enable_code_interpreter=enable_code_interpreter,
                 cache_key=cache_key,
                 reasoning_effort=reasoning_effort,
             )
         request_id = str(uuid.uuid4())
-        model_name = meter.reported_model(self, self._resolve_model_name(model))
+        model_name = meter.reported_model(self, self._get_client().model_for(model))
         decision = meter.reserve(self.name, model_name, request_id)
         if not decision["allowed"]:
             raise UserError(decision["message"])
@@ -54,7 +52,6 @@ class AIProvider(models.Model):
                 on_delta=on_delta,
                 model=model,
                 enable_web_search=enable_web_search,
-                enable_image_generation=enable_image_generation,
                 enable_code_interpreter=enable_code_interpreter,
                 cache_key=cache_key,
                 reasoning_effort=reasoning_effort,

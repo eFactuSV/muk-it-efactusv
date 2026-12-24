@@ -12,7 +12,6 @@ class OllamaProvider(OpenAIProvider):
     default_url = "http://127.0.0.1:11434/v1"
 
     supports_web_search = False
-    supports_image_generation = False
     supports_code_interpreter = False
 
     @property

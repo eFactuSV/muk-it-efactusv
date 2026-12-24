@@ -31,7 +31,7 @@ class AiMeter(models.AbstractModel):
         if provider.name != "openai":
             return technical_name
         luna_names = {"us.openai.gpt-5.6-luna", "gpt-5.6-luna"}
-        default_name = provider.default_model_id.technical_name or ""
+        default_name = provider.default_chat_model_id.technical_name or ""
         if technical_name not in luna_names and default_name not in luna_names:
             return technical_name
         override = (

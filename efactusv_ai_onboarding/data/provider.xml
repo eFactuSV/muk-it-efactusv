@@ -22,7 +22,7 @@
     </record>
 
     <record id="provider_ollama" model="muk_ai.provider">
-        <field name="default_model_id" ref="model_odooclaw_light"/>
+        <field name="default_chat_model_id" ref="model_odooclaw_light"/>
     </record>
 
     <record id="ollama_api_base" model="ir.config_parameter">
@@ -46,7 +46,7 @@
     </record>
 
     <record id="muk_ai.provider_openai" model="muk_ai.provider">
-        <field name="default_model_id" ref="model_luna"/>
+        <field name="default_chat_model_id" ref="model_luna"/>
         <field name="max_tokens">4096</field>
         <field name="request_timeout">120</field>
         <field name="idle_timeout">90</field>

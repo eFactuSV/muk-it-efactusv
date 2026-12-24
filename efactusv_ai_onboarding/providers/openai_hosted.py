@@ -14,7 +14,7 @@ class HostedOpenAIProvider(OpenAIProvider):
     name = "openai"
 
     def _is_saas_luna(self) -> bool:
-        technical = self.provider.default_model_id.technical_name or ""
+        technical = self.provider.default_chat_model_id.technical_name or ""
         return technical in {"us.openai.gpt-5.6-luna", "gpt-5.6-luna"}
 
     @property
@@ -44,11 +44,10 @@ class HostedOpenAIProvider(OpenAIProvider):
         on_delta=None,
         model=None,
         enable_web_search=False,
-        enable_image_generation=False,
         enable_code_interpreter=False,
         extra=None,
     ) -> dict:
-        technical = (model or self.provider.default_model_id.technical_name or "").strip()
+        technical = (model or self.provider.default_chat_model_id.technical_name or "").strip()
         configured = (
             self.env["ir.config_parameter"]
             .sudo()
@@ -64,7 +63,6 @@ class HostedOpenAIProvider(OpenAIProvider):
             on_delta=on_delta,
             model=model,
             enable_web_search=enable_web_search,
-            enable_image_generation=enable_image_generation,
             enable_code_interpreter=enable_code_interpreter,
             extra=extra,
         )
