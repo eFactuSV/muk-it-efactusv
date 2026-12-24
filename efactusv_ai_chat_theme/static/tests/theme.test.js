@@ -59,6 +59,20 @@ const PREVIEWS = {
     },
 };
 
+// From a laptop zoomed to 200 % to a phone on its side with the bars of its browser.
+const HEIGHTS = [450, 390, 352, 320, 256];
+// What each chat leaves around it: the bar of Odoo, or the margins of the window.
+const SURFACES = {
+    chat: { mount: mountChat, around: 46, columns: [800, 480, 360, 290, 254, 202, 194] },
+    window: { mount: mountWindow, around: 80, columns: [0] },
+};
+const DRAFTS = { files: [0, 1, 3, 8], lines: [1, 4, 12] };
+const ACTIONS = {
+    send: { method: 'send_message', status: 'done', ...DRAFTS },
+    queue: { method: 'enqueue_message', status: 'running', ...DRAFTS },
+    stop: { method: 'action_stop', status: 'running', files: [0], lines: [0] },
+};
+
 function mockChat(values = {}) {
     const session = { ...SESSION, ...values };
     onRpc('muk_ai.session', 'search_read', () => [session]);
@@ -83,7 +97,7 @@ function mockChat(values = {}) {
 }
 
 async function mountWindow() {
-    await mountWithCleanup(ChatWindow, {
+    return mountWithCleanup(ChatWindow, {
         props: {
             sessionId: 7,
             minimized: false,
@@ -94,16 +108,59 @@ async function mountWindow() {
 }
 
 async function mountChat() {
-    await mountWithCleanup(AIChat, { props: {} });
+    const chat = await mountWithCleanup(AIChat, { props: {} });
     // Without the styles of the theme every measure below would be meaningless.
     const styles = getComputedStyle(queryFirst('.mk_chat'));
     expect(styles.getPropertyValue('--ef-hit')).not.toBe('');
+    return chat;
+}
+
+/** Fill the composer. A running chat queues what is written and, without it, stops. */
+async function write(chat, { files = 0, lines = 0, status = 'done' }) {
+    const list = (length, build) => Array.from({ length }, (_, index) => build(index + 1));
+    Object.assign(chat.session.state, {
+        status,
+        input: list(lines, (index) => `Line ${index}`).join('\n'),
+        pendingAttachments: list(files, (id) => ({
+            id,
+            filename: `data${id}.csv`,
+            mimetype: 'text/csv',
+            size: 7,
+        })),
+    });
+    await animationFrame();
 }
 
 /** Give the conversation a width, as the sidebar and the artifacts panel do. */
 function setColumn(width) {
     const main = queryFirst('.mk_main');
     main.style.cssText = `flex: 0 0 ${width}px !important; min-width: 0`;
+}
+
+/** Give a chat every size it may get, from the largest to the smallest. */
+function* sizes(surface, heights = HEIGHTS) {
+    const { columns, around } = SURFACES[surface];
+    for (const width of columns.filter((column) => column <= window.innerWidth)) {
+        for (const height of heights.filter((item) => item <= window.innerHeight)) {
+            if (width) {
+                setColumn(width);
+            }
+            const { style } = queryFirst(`.mk_${surface}`);
+            style.setProperty('height', `${height - around}px`, 'important');
+            yield `${width || 'window'} x ${height}`;
+        }
+    }
+}
+
+/** Scroll to an element as a person can: only in the areas that offer it. */
+function reach(element) {
+    for (let area = element.parentElement; area; area = area.parentElement) {
+        if (/auto|scroll/.test(getComputedStyle(area).overflowY)) {
+            const inner = element.getBoundingClientRect();
+            const outer = area.getBoundingClientRect();
+            area.scrollTop += (inner.top + inner.bottom - outer.top - outer.bottom) / 2;
+        }
+    }
 }
 
 /** Return what a click at the centre of a control lands on. */
@@ -133,13 +190,15 @@ function isOverlapping(element, other) {
     return width > 0.5 && height > 0.5;
 }
 
-/** List the controls of a composer that are covered, overlap another or stick out. */
-function composerFaults(composer) {
+/** List the controls that are covered, overlap another or stick out of their frame. */
+function composerFaults(composer, frame = composer) {
     const nameOf = (control) => control.className.match(/mk_\w+/g).pop();
-    const controls = [...composer.querySelectorAll('button, label')];
+    const controls = [
+        ...composer.querySelectorAll('button:not(:disabled), label:not(.mk_attach_disabled)'),
+    ];
     return controls.flatMap((control, index) => [
         ...(control.contains(hit(control)) ? [] : [`${nameOf(control)} gets no click`]),
-        ...(isInside(control, composer) ? [] : [`${nameOf(control)} sticks out`]),
+        ...(isInside(control, frame) ? [] : [`${nameOf(control)} sticks out`]),
         ...controls
             .slice(index + 1)
             .filter((other) => isOverlapping(control, other))
@@ -276,6 +335,155 @@ test('every control of the floating composer gets its click', async () => {
     await edit('Send this');
     await animationFrame();
     expect(composerFaults(queryFirst('.mk_composer'))).toEqual([]);
+});
+
+for (const surface of Object.keys(SURFACES)) {
+    for (const [action, { method, status, files, lines }] of Object.entries(ACTIONS)) {
+        test(`every action stays in reach in a low ${surface}: ${action}`, async () => {
+            mockChat();
+            onRpc('muk_ai.session', method, () => {
+                expect.step(method);
+                return SESSION;
+            });
+            const chat = await SURFACES[surface].mount();
+            const faults = {};
+            for (const file of files) {
+                for (const line of lines) {
+                    await write(chat, { status, files: file, lines: line });
+                    const kind = queryFirst('.mk_send').className.match(/mk_(queue|stop)|$/);
+                    expect(kind[1] || 'send').toBe(action);
+                    for (const size of sizes(surface)) {
+                        const frame = queryFirst(`.mk_${surface}`);
+                        for (const fault of composerFaults(queryFirst('.mk_composer_row'), frame)) {
+                            faults[fault] = `${size}, ${file} files, ${line} lines`;
+                        }
+                    }
+                }
+            }
+            expect(faults).toEqual({});
+            await click(hit(queryFirst('.mk_send')));
+            await animationFrame();
+            expect.verifySteps([method]);
+        });
+    }
+
+    test(`every file and the text stay in reach in a low ${surface}`, async () => {
+        mockChat();
+        await write(await SURFACES[surface].mount(), { files: 8, lines: 12 });
+        const lost = {};
+        for (const size of sizes(surface)) {
+            for (const control of queryAll('.mk_att_card_remove, .mk_composer textarea')) {
+                reach(control);
+                if (!control.contains(hit(control))) {
+                    lost[control.className] = size;
+                }
+            }
+        }
+        expect('.mk_att_card_remove').toHaveCount(8);
+        expect(lost).toEqual({});
+        expect('.mk_composer textarea').toHaveStyle({ overflowY: 'auto' });
+    });
+
+    test(`the keyboard never moves the header of a low ${surface}`, async () => {
+        mockChat();
+        await write(await SURFACES[surface].mount(), { files: 3, lines: 4 });
+        const header = queryFirst('.mk_main_header, .mk_window_header');
+        const moved = {};
+        for (const size of sizes(surface)) {
+            const start = header.getBoundingClientRect().top;
+            for (const control of queryAll('.mk_composer :is(button, textarea)')) {
+                control.focus();
+                if (header.getBoundingClientRect().top !== start) {
+                    moved[control.className] = size;
+                }
+            }
+        }
+        expect(moved).toEqual({});
+    });
+
+    test(`the jump button covers no control of a low ${surface}`, async () => {
+        mockChat({
+            events: Array.from({ length: 40 }, (_, index) => ({
+                event_id: index + 1,
+                kind: index % 2 ? 'text' : 'user_message',
+                content: `Message ${index + 1}`,
+            })),
+        });
+        const chat = await SURFACES[surface].mount();
+        queryFirst('.mk_messages').scrollTop = 0;
+        await animationFrame();
+        await write(chat, { files: 3, lines: 4 });
+        const jump = queryFirst('.mk_scroll_bottom');
+        expect(jump).not.toBe(null);
+        // It may float over the messages, which scroll below it, but over nothing else.
+        const controls = queryAll(`.mk_${surface} :is(button, .mk_window_btn)`).filter(
+            (control) => control !== jump && !control.closest('.mk_messages'),
+        );
+        const covered = {};
+        for (const size of sizes(surface)) {
+            for (const control of controls) {
+                if (jump.contains(hit(control))) {
+                    covered[control.className] = size;
+                }
+            }
+        }
+        expect(covered).toEqual({});
+    });
+
+    test(`the command list fits in a low ${surface}`, async () => {
+        mockChat();
+        const chat = await SURFACES[surface].mount();
+        for (const files of [0, 3]) {
+            await write(chat, { files });
+            await click('.mk_composer textarea');
+            await edit('/');
+            await animationFrame();
+            const cut = [];
+            // The list is limited by the height of the window, so that is the one to test.
+            for (const size of sizes(surface, [window.innerHeight])) {
+                if (!isInside(queryFirst('.mk_slash_popover'), queryFirst(`.mk_${surface}`))) {
+                    cut.push(size);
+                }
+            }
+            expect(cut).toEqual([], { message: `the list fits with ${files} files` });
+        }
+    });
+}
+
+test('a pill keeps its name when only its icon fits', async () => {
+    mockChat();
+    await mountWindow();
+    await mountChat();
+    setColumn(Math.min(360, window.innerWidth));
+    expect('.mk_approval_pill').toHaveCount(2);
+    for (const pill of queryAll('.mk_approval_pill, .mk_session_pill')) {
+        // Unlike textContent, it leaves out what display: none takes from the name.
+        expect(pill.innerText.trim()).not.toBe('', { message: pill.title });
+    }
+});
+
+test('a narrow column shows the whole date and every action of a message', async () => {
+    const at = '2026-12-24 10:00:00';
+    mockChat({
+        events: [
+            { event_id: 1, kind: 'user_message', content: 'Ok', at },
+            { event_id: 2, kind: 'text', content: 'Done', at },
+        ],
+    });
+    await mountChat();
+    expect('.mk_msg_time').toHaveCount(2);
+    const cut = {};
+    for (let width = 190; width <= Math.min(400, window.innerWidth); width++) {
+        setColumn(width);
+        const messages = queryFirst('.mk_messages').getBoundingClientRect();
+        for (const item of queryAll('.mk_msg_time, .mk_msg_btn')) {
+            const { left, right } = item.getBoundingClientRect();
+            if (left < messages.left || right > messages.right) {
+                cut[item.className] = `up to ${width} px`;
+            }
+        }
+    }
+    expect(cut).toEqual({});
 });
 
 for (const [kind, preview] of Object.entries(PREVIEWS)) {

@@ -36,3 +36,7 @@ class TestHoot(HttpCase):
     @no_retry
     def test_hoot_efactusv_ai_chat_theme_on_a_phone(self):
         self._run_hoot('320x640')
+
+    @no_retry
+    def test_hoot_efactusv_ai_chat_theme_in_a_low_window(self):
+        self._run_hoot('568x320')
