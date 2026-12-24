@@ -149,7 +149,8 @@
     }
 
     // Bloque de código: quien se desplaza es <code>, así el idioma y el botón
-    // de copiar no se van con la línea.
+    // de copiar no se van con la línea. Todo bloque con botón lleva cabecera,
+    // tenga o no idioma, para que el botón nunca quede sobre el código.
     .mk_markdown pre {
         padding: 0;
         overflow: hidden;
@@ -162,9 +163,11 @@
         &:not([data-lang]) {
             padding-top: 0;
         }
-        &[data-lang] {
+        &:has(> .mk_code_copy) {
             padding-top: 2.25rem;
             &::before {
+                content: attr(data-lang);
+                position: absolute;
                 inset: 0 0 auto;
                 height: 2.25rem;
                 padding: 0 0.75rem;
@@ -267,7 +270,7 @@
 
     @include ef-chat-touch {
         .mk_markdown pre {
-            &[data-lang] {
+            &:has(> .mk_code_copy) {
                 padding-top: 2.75rem;
                 &::before {
                     height: 2.75rem;
