@@ -1,0 +1,158 @@
+// Menú de la barra superior: primero lo que espera, después lo reciente.
+
+// El menú es a la vez .o_popover: el fondo de este gana salvo con dos clases.
+.o-dropdown--menu.mk_systray_menu {
+    border-color: var(--mk-border-strong);
+    background-color: var(--ef-bg-raised);
+}
+
+.mk_systray_menu {
+    --dropdown-bg: var(--ef-bg-raised);
+    --dropdown-color: var(--mk-text);
+    --dropdown-border-color: var(--mk-border-strong);
+    --dropdown-link-color: var(--mk-text);
+    --dropdown-link-hover-color: var(--mk-text);
+    --dropdown-link-hover-bg: var(--ef-hover);
+    border-radius: var(--ef-radius-lg);
+    box-shadow: var(--ef-shadow);
+    font-size: var(--ef-text-sm);
+    scrollbar-color: var(--mk-border-strong) transparent;
+    scrollbar-width: thin;
+
+    @include ef-chat-buttons;
+    .btn {
+        --btn-focus-box-shadow: none;
+    }
+    :focus-visible {
+        outline: 2px solid var(--ef-focus);
+        outline-offset: 2px;
+    }
+    .text-muted,
+    .mk_systray_preview {
+        color: var(--mk-text-muted) !important; // utilidad de Bootstrap
+    }
+    .text-primary {
+        color: var(--mk-primary) !important;
+    }
+    .btn.text-danger {
+        color: var(--mk-danger) !important;
+    }
+
+    .mk_systray_top,
+    .mk_systray_foot {
+        padding: 0.625rem 0.75rem;
+        .btn {
+            min-height: 32px;
+        }
+    }
+    .mk_systray_foot {
+        .btn-link {
+            font-size: var(--ef-text-sm);
+        }
+        small {
+            font-size: var(--ef-text-xs);
+        }
+    }
+    .mk_systray_context {
+        background: var(--mk-bg-muted);
+    }
+    .mk_systray_chips {
+        max-height: 28px;
+    }
+    .dropdown-item.mk_systray_chip {
+        height: 28px;
+        border-color: var(--mk-border-strong);
+        background: var(--mk-bg);
+        color: var(--mk-text);
+        font-size: var(--ef-text-xs);
+        &:hover,
+        &.focus {
+            border-color: var(--ef-control);
+            background: var(--ef-hover);
+            color: var(--mk-text);
+        }
+    }
+    .mk_systray_heading {
+        min-height: 32px;
+        padding: 0.5rem 0.75rem 0.125rem;
+        font-size: var(--ef-text-xs);
+        letter-spacing: 0;
+        text-transform: none;
+        .btn {
+            min-height: 24px;
+            font-size: var(--ef-text-xs);
+        }
+        .mk_systray_needs_count {
+            background-color: var(--ef-warn-bg) !important; // .text-bg-warning
+            color: var(--mk-warning) !important;
+        }
+    }
+    .dropdown-item.mk_systray_row {
+        min-height: 52px;
+        gap: 0.625rem;
+        padding: 0.375rem 0.75rem !important; // !important en origen
+        &.focus,
+        &:hover {
+            background-color: var(--ef-hover);
+        }
+    }
+    .mk_systray_name {
+        font-size: var(--ef-text-sm);
+        font-weight: 500;
+    }
+    .mk_systray_text small {
+        font-size: var(--ef-text-xs);
+    }
+    .mk_systray_avatar {
+        width: 32px;
+        height: 32px;
+        img,
+        .fa {
+            width: 32px;
+            height: 32px;
+        }
+        .fa {
+            background: var(--ef-warn-bg);
+            color: var(--mk-warning);
+        }
+    }
+    .mk_systray_ring {
+        &.mk_state_running {
+            background: var(--ef-live-mark);
+        }
+        &.mk_state_waiting {
+            background: var(--ef-warn-mark);
+        }
+    }
+    .mk_systray_tag {
+        padding: 0 0.3125rem;
+        background: var(--ef-warn-bg);
+        color: var(--mk-warning);
+        font-size: var(--ef-text-xs);
+        &.mk_systray_tag_error {
+            background: var(--ef-danger-bg);
+            color: var(--mk-danger);
+        }
+    }
+    .mk_systray_unread {
+        .mk_systray_name {
+            font-weight: 600;
+        }
+        .mk_systray_preview {
+            color: var(--mk-text) !important; // !important en origen
+        }
+    }
+    .mk_systray_unread_dot {
+        background: var(--ef-focus);
+    }
+    .mk_systray_need .mk_systray_decide .btn {
+        min-width: 30px;
+        min-height: 30px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .mk_systray_ring.mk_state_running {
+            animation: none;
+        }
+    }
+}

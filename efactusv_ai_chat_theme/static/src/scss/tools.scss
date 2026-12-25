@@ -1,0 +1,210 @@
+// Registro de herramientas: filas uniformes, plegadas, del ancho de la columna.
+
+#{$ef-chat} {
+    .mk_tool[data-expanded],
+    .mk_tool_group[data-expanded] {
+        align-self: stretch;
+        max-width: 100%;
+        margin: 0 0 0.5rem;
+        border: 1px solid var(--mk-border);
+        border-radius: var(--ef-radius);
+        background: var(--mk-bg);
+        transition: border-color var(--ef-fast) var(--ef-ease);
+        &:hover {
+            border-color: var(--mk-border-strong);
+        }
+    }
+    .mk_tool_group.mk_tool_group_has_error {
+        border-color: var(--mk-border);
+        &:hover {
+            border-color: var(--mk-border-strong);
+        }
+    }
+    // Una respuesta que sigue a las herramientas respira un poco más.
+    .mk_tool + .mk_bubble,
+    .mk_tool_group + .mk_bubble {
+        margin-top: 0.75rem;
+    }
+
+    .mk_tool_head,
+    .mk_tool_group_head {
+        min-height: 36px;
+        padding: 0.375rem 0.625rem;
+        color: var(--mk-text);
+        font-size: var(--ef-text-sm);
+        line-height: 1.5;
+        &:hover {
+            background: var(--mk-bg-muted);
+        }
+        &:focus-visible {
+            outline-offset: -2px;
+            border-radius: var(--ef-radius);
+        }
+        .mk_chevron {
+            flex: 0 0 auto;
+            width: 10px;
+            color: var(--mk-text-muted);
+            transition: transform var(--ef-fast) var(--ef-ease);
+        }
+        // El tono indica qué toca la herramienta: escribir se distingue de leer.
+        .mk_tool_icon,
+        .mk_tool_group_icon {
+            border-radius: var(--ef-radius-sm);
+            background: var(--mk-bg-soft);
+            color: var(--mk-text-muted);
+            font-size: var(--ef-text-xs);
+        }
+    }
+    .mk_tool_write .mk_tool_head .mk_tool_icon {
+        background: var(--ef-warn-bg);
+        color: var(--mk-warning);
+    }
+    .mk_tool_error .mk_tool_head .mk_tool_icon {
+        background: var(--ef-danger-bg);
+        color: var(--mk-danger);
+    }
+    .mk_tool_head {
+        .mk_tool_name {
+            flex: 0 1 auto;
+            font-family: inherit;
+            font-weight: 500;
+            @include ef-chat-truncate;
+        }
+        .mk_tool_preview {
+            flex: 1 1 0;
+            font-size: var(--ef-text-xs);
+        }
+        .mk_tool_band {
+            flex: 1 1 0;
+            margin-inline-start: 0 !important; // .ms-2 se suma al gap
+            color: var(--mk-text-muted);
+            font-size: var(--ef-text-xs);
+        }
+        .mk_tool_status {
+            margin-inline-start: auto;
+            color: var(--ef-live);
+            font-size: var(--ef-text-xs);
+            white-space: nowrap;
+        }
+    }
+    .mk_tool.mk_tool_streaming {
+        border-color: var(--ef-live-mark);
+        background: var(--mk-bg);
+        .mk_tool_icon {
+            background: var(--ef-live-bg);
+            color: var(--ef-live);
+        }
+    }
+
+    .mk_tool_body {
+        padding: 0.75rem;
+        border-top-color: var(--mk-border);
+        background: var(--mk-bg-muted);
+        pre {
+            max-width: 100%;
+            margin-top: 0.25rem;
+            padding: 0.625rem 0.75rem;
+            border-color: var(--mk-border);
+            border-radius: var(--ef-radius);
+            background: var(--mk-bg);
+            color: var(--ef-code-text);
+            font-size: var(--ef-text-xs);
+            line-height: 1.6;
+        }
+    }
+    .mk_tool_section_label {
+        color: var(--mk-text-muted);
+        font-size: var(--ef-text-xs);
+        letter-spacing: 0;
+        text-transform: none;
+    }
+
+    .mk_tool_group_head {
+        .mk_tool_group_label {
+            font-weight: 500;
+        }
+        // Una sola línea: lo que no cabe pasa a la siguiente y queda oculto,
+        // de modo que ningún nombre se corta ni sale de la columna.
+        .mk_tool_group_chips {
+            flex-wrap: wrap;
+            height: 22px;
+            gap: 0.25rem;
+        }
+        .mk_tool_group_chip {
+            max-width: 100%;
+            padding: 0 0.375rem;
+            border: 0;
+            border-radius: var(--ef-radius-sm);
+            background: var(--mk-bg-soft);
+            color: var(--mk-text-muted);
+            font-size: var(--ef-text-xs);
+            line-height: 22px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .mk_tool_group_status {
+            gap: 0.25rem;
+        }
+        .mk_tg_badge {
+            height: 22px;
+            padding: 0 0.375rem;
+            border-radius: var(--ef-radius-sm);
+            font-size: var(--ef-text-xs);
+            font-variant-numeric: tabular-nums;
+        }
+        .mk_tg_ok {
+            background: transparent;
+            color: var(--mk-success);
+        }
+        .mk_tg_err {
+            background: var(--ef-danger-bg);
+            color: var(--mk-danger);
+        }
+    }
+    // Dentro del grupo las herramientas son filas, no tarjetas en tarjetas.
+    .mk_tool_group_body {
+        padding: 0;
+        border-top-color: var(--mk-border);
+        background: transparent;
+        .mk_tool[data-expanded] {
+            margin: 0;
+            border: 0;
+            border-radius: 0;
+            + .mk_tool[data-expanded] {
+                border-top: 1px solid var(--mk-border);
+            }
+        }
+        .mk_tool_head {
+            padding-inline-start: 1.75rem;
+        }
+        .mk_tool_body {
+            padding-inline-start: 1.75rem;
+        }
+    }
+
+    .mk_tool_images {
+        margin-bottom: 0.75rem;
+        .mk_tool_image {
+            border-radius: var(--ef-radius) !important; // .rounded
+        }
+    }
+
+    @container ef-main (max-width: 480px) {
+        .mk_tool_group_head .mk_tool_group_chips {
+            visibility: hidden;
+        }
+        .mk_tool_head .mk_tool_preview {
+            display: none;
+        }
+        .mk_tool_group_body .mk_tool_head,
+        .mk_tool_group_body .mk_tool_body {
+            padding-inline-start: 0.75rem;
+        }
+    }
+    @include ef-chat-touch {
+        .mk_tool_head,
+        .mk_tool_group_head {
+            min-height: 44px;
+        }
+    }
+}

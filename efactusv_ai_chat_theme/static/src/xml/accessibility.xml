@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Solo atributos: nombre, papel, estado y teclado de controles que ya existían.
+    El teclado reproduce el clic del propio elemento (currentTarget.click()), de
+    modo que la lógica sigue siendo una sola: la de muk_ai.
+-->
+<templates xml:space="preserve">
+
+    <!-- Lateral -->
+    <t t-inherit="muk_ai.ChatSidebarItem" t-inherit-mode="extension">
+        <xpath expr="//span[hasclass('mk_sidebar_name')]" position="attributes">
+            <attribute name="role">link</attribute>
+            <attribute name="tabindex">0</attribute>
+            <attribute name="t-att-aria-current">session.id === props.activeSessionId and 'page'</attribute>
+            <attribute name="t-on-keydown">(ev) => ev.key === 'Enter' and ev.currentTarget.click()</attribute>
+        </xpath>
+        <xpath expr="//span[hasclass('mk_sidebar_label')]" position="attributes">
+            <attribute name="t-att-title">session.name</attribute>
+        </xpath>
+    </t>
+    <t t-inherit="muk_ai.ChatSidebarSpace" t-inherit-mode="extension">
+        <xpath expr="//span[hasclass('mk_space_name')]" position="attributes">
+            <attribute name="role">button</attribute>
+            <attribute name="tabindex">0</attribute>
+            <attribute name="t-att-aria-expanded">isExpanded(space.id) ? 'true' : 'false'</attribute>
+            <attribute name="t-on-keydown">(ev) => ['Enter', ' '].includes(ev.key) and (ev.preventDefault() or ev.currentTarget.click())</attribute>
+        </xpath>
+    </t>
+    <t t-inherit="muk_ai.ChatSidebar" t-inherit-mode="extension">
+        <xpath expr="//span[hasclass('mk_space_auto_label')]" position="attributes">
+            <attribute name="role">button</attribute>
+            <attribute name="tabindex">0</attribute>
+            <attribute name="t-att-aria-expanded">state.automaticOpen ? 'true' : 'false'</attribute>
+            <attribute name="t-on-keydown">(ev) => ['Enter', ' '].includes(ev.key) and (ev.preventDefault() or ev.currentTarget.click())</attribute>
+        </xpath>
+    </t>
+
+    <!-- Cabecera -->
+    <t t-inherit="muk_ai.ChatMainHeader" t-inherit-mode="extension">
+        <xpath expr="//button[hasclass('mk_sidebar_toggle')]" position="attributes">
+            <attribute name="t-att-aria-expanded">state.sidebarHidden ? 'false' : 'true'</attribute>
+        </xpath>
+        <xpath expr="//span[hasclass('mk_main_title')]" position="attributes">
+            <attribute name="t-att-title">session.state.name</attribute>
+        </xpath>
+        <xpath expr="//button[hasclass('mk_search_toggle')]" position="attributes">
+            <attribute name="t-att-aria-pressed">state.searchOpen ? 'true' : 'false'</attribute>
+        </xpath>
+        <xpath expr="//button[hasclass('mk_artifacts_toggle')]" position="attributes">
+            <attribute name="t-att-aria-pressed">state.artifactsHidden ? 'false' : 'true'</attribute>
+        </xpath>
+    </t>
+
+    <!-- Conversación: se anuncia al terminar la respuesta, no letra a letra. -->
+    <t t-inherit="muk_ai.Chat" t-inherit-mode="extension">
+        <xpath expr="//div[hasclass('mk_messages')]" position="attributes">
+            <attribute name="role">log</attribute>
+            <attribute name="tabindex">0</attribute>
+            <attribute name="t-att-aria-label">session.state.name</attribute>
+            <attribute name="t-att-aria-busy">session.state.status === 'running' ? 'true' : 'false'</attribute>
+        </xpath>
+    </t>
+    <t t-inherit="muk_ai.ChatWindow" t-inherit-mode="extension">
+        <xpath expr="//div[hasclass('mk_messages')]" position="attributes">
+            <attribute name="role">log</attribute>
+            <attribute name="tabindex">0</attribute>
+            <attribute name="t-att-aria-label">session.state.name</attribute>
+            <attribute name="t-att-aria-busy">session.state.status === 'running' ? 'true' : 'false'</attribute>
+        </xpath>
+        <xpath expr="//button[hasclass('mk_window_header')]" position="attributes">
+            <attribute name="t-att-aria-expanded">props.minimized ? 'false' : 'true'</attribute>
+        </xpath>
+        <xpath expr="//span[hasclass('mk_window_actions')]" position="attributes">
+            <attribute name="t-on-keydown">(ev) => ['Enter', ' '].includes(ev.key) and (ev.preventDefault() or ev.target.click())</attribute>
+        </xpath>
+        <xpath expr="//span[hasclass('mk_window_btn')][contains(@t-on-click.stop, 'onFullscreen')]" position="attributes">
+            <attribute name="role">button</attribute>
+            <attribute name="tabindex">0</attribute>
+        </xpath>
+        <xpath expr="//span[hasclass('mk_window_btn')][contains(@t-on-click.stop, 'onToggleMinimized')]" position="attributes">
+            <attribute name="role">button</attribute>
+            <attribute name="tabindex">0</attribute>
+        </xpath>
+        <xpath expr="//span[hasclass('mk_window_btn')][contains(@t-on-click.stop, 'onClose')]" position="attributes">
+            <attribute name="role">button</attribute>
+            <attribute name="tabindex">0</attribute>
+        </xpath>
+    </t>
+
+    <!-- Opciones de una pregunta: el botón es el control; la casilla solo lo dibuja. -->
+    <t t-inherit="muk_ai.AskCard" t-inherit-mode="extension">
+        <xpath expr="//button[hasclass('mk_ask_option')]" position="attributes">
+            <attribute name="t-att-aria-pressed">block.resolution === 'multiple' and (session.state.picks[block.callId]?.includes(opt) ? 'true' : 'false')</attribute>
+        </xpath>
+        <xpath expr="//button[hasclass('mk_ask_option')]/input" position="attributes">
+            <attribute name="aria-hidden">true</attribute>
+            <attribute name="tabindex">-1</attribute>
+            <attribute name="t-att-aria-label">opt</attribute>
+        </xpath>
+    </t>
+    <t t-inherit="muk_ai.ToolCard" t-inherit-mode="extension">
+        <xpath expr="//button[hasclass('mk_tool_head')]" position="attributes">
+            <attribute name="t-att-aria-expanded">props.expanded ? 'true' : 'false'</attribute>
+        </xpath>
+    </t>
+    <t t-inherit="muk_ai.ToolGroup" t-inherit-mode="extension">
+        <xpath expr="//button[hasclass('mk_tool_group_head')]" position="attributes">
+            <attribute name="t-att-aria-expanded">state.expanded ? 'true' : 'false'</attribute>
+        </xpath>
+    </t>
+    <t t-inherit="muk_ai.AttachmentCard" t-inherit-mode="extension">
+        <xpath expr="//div[hasclass('mk_att_card')]" position="attributes">
+            <attribute name="t-on-keydown">(ev) => ev.target === ev.currentTarget and ['Enter', ' '].includes(ev.key) and (ev.preventDefault() or ev.currentTarget.click())</attribute>
+        </xpath>
+    </t>
+
+    <!-- Compositor: la lista «/» se maneja desde el cuadro de texto. -->
+    <t t-inherit="muk_ai.ChatComposer" t-inherit-mode="extension">
+        <xpath expr="//div[hasclass('mk_slash_popover')]" position="attributes">
+            <attribute name="role">listbox</attribute>
+            <attribute name="t-att-id">fileInputId + '_list'</attribute>
+        </xpath>
+        <xpath expr="//button[hasclass('mk_slash_item')][contains(@t-on-click, 'pickAgent')]" position="attributes">
+            <attribute name="role">option</attribute>
+            <attribute name="tabindex">-1</attribute>
+            <attribute name="t-att-id">fileInputId + '_' + agent_index</attribute>
+            <attribute name="t-att-aria-selected">agent_index === localState.slashActive ? 'true' : 'false'</attribute>
+        </xpath>
+        <xpath expr="//button[hasclass('mk_slash_item')][contains(@t-on-click, 'pickSlashCommand')]" position="attributes">
+            <attribute name="role">option</attribute>
+            <attribute name="tabindex">-1</attribute>
+            <attribute name="t-att-id">fileInputId + '_' + cmd_index</attribute>
+            <attribute name="t-att-aria-selected">cmd_index === localState.slashActive ? 'true' : 'false'</attribute>
+        </xpath>
+        <xpath expr="//div[hasclass('mk_composer')]//textarea" position="attributes">
+            <attribute name="aria-autocomplete">list</attribute>
+            <attribute name="t-att-aria-controls">showSlashMenu and fileInputId + '_list'</attribute>
+            <attribute name="t-att-aria-activedescendant">showSlashMenu and fileInputId + '_' + localState.slashActive</attribute>
+        </xpath>
+    </t>
+    <t t-inherit="muk_ai.UsageMeter" t-inherit-mode="extension">
+        <xpath expr="//button[hasclass('mk_usage_meter')]" position="attributes">
+            <attribute name="t-att-aria-expanded">pop.open ? 'true' : 'false'</attribute>
+        </xpath>
+    </t>
+
+    <!-- Panel de artefactos -->
+    <t t-inherit="muk_ai.ChatArtifactsPanel" t-inherit-mode="extension">
+        <xpath expr="//button[hasclass('mk_artifacts_tab')]" position="attributes">
+            <attribute name="t-att-aria-selected">activeTab and activeTab.id === tab.id ? 'true' : 'false'</attribute>
+        </xpath>
+    </t>
+
+</templates>
