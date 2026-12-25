@@ -54,7 +54,9 @@ del paquete oscuro. Por eso los selectores empiezan por `$ef-chat`, que repite l
 raíz (`.mk_chat.mk_chat`) y sube un escalón la especificidad.
 
 `!important` aparece solo donde el original ya lo usa, casi siempre por una utilidad de
-Bootstrap (`.gap-2`, `.mt-1`). El comentario de cada línea dice cuál.
+Bootstrap (`.gap-2`, `.mt-1`). El comentario de cada línea dice cuál. La excepción es
+`overflow-y` en el cuadro de texto: `chat_composer.js` lo fija en línea y, si el cuadro
+encoge por falta de altura, tiene que poder desplazarse.
 
 ## Columnas estrechas
 
@@ -150,5 +152,5 @@ que cada acción recibe su clic, que se llega a cada adjunto y al texto y que un
 largo no esconde la conversación.
 
 `tests/test_js.py` lo ejecuta en una ventana de escritorio, en una de 320 px de ancho, en
-otra de 320 px de alto y en una de 320 × 500 px, justo por encima de la altura baja,
-porque los estilos dependen del tamaño real.
+otra de 320 px de alto, en una de escritorio de 450 px de alto y en una de 320 × 500 px,
+justo por encima de la altura baja, porque los estilos dependen del tamaño real.
