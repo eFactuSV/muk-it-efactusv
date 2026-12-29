@@ -1,0 +1,226 @@
+// Piezas de muk_ai_schedule y muk_ai_subagents: heredan los tokens; aquí solo
+// se igualan forma y densidad con el resto del chat.
+
+// Tonos de agente oscurecidos: la inicial blanca llega a 5:1 en los ocho.
+$ef-chat-agents: (
+    blue: #2563c9,
+    green: #157a3c,
+    orange: #b8470c,
+    purple: #8430d1,
+    red: #c22525,
+    cyan: #0b7490,
+    pink: #c02469,
+    yellow: #8f6103,
+);
+
+#{$ef-chat} {
+    @each $name, $color in $ef-chat-agents {
+        .mk_agent_#{$name} .mk_run_badge {
+            background: #{$color};
+        }
+    }
+    .mk_run_badge {
+        color: #fff; // --white es oscuro en el tema oscuro
+    }
+
+    .mk_wait_bar,
+    .mk_run_bar {
+        min-height: 40px;
+        margin-bottom: 0.5rem;
+        padding: 0.375rem 0.75rem;
+        border-left: 1px solid var(--mk-border);
+        border-radius: var(--ef-radius);
+        background: var(--mk-bg-muted);
+        font-size: var(--ef-text-sm);
+        .small {
+            font-size: var(--ef-text-xs);
+        }
+    }
+    .mk_wait_bar .text-primary {
+        color: var(--ef-live) !important; // utilidad de Bootstrap
+    }
+    .mk_run_bar_parent,
+    .mk_run_card_finished {
+        min-height: 24px;
+        font-size: var(--ef-text-sm);
+    }
+
+    .mk_run_card {
+        max-width: 100%;
+        margin: 0 0 0.75rem;
+        border-color: var(--mk-border);
+        .mk_run_card_head {
+            min-height: 40px;
+            font-size: var(--ef-text-sm);
+        }
+        .mk_run_card_foot .btn,
+        .mk_run_row_actions .btn {
+            min-height: 28px;
+            font-size: var(--ef-text-sm);
+        }
+        // La tarjeta cede más que el borrador, sin limitarla a una fracción fija
+        // de la pantalla. Se reserva sitio para las dos filas táctiles y las barras.
+        &.mk_run_card_docked {
+            flex-shrink: 2;
+            max-height: #{'max(42px, 100dvh - 19.5rem)'};
+            min-height: 42px;
+            margin: 0 0 0.5rem;
+            overflow-y: auto !important; // .overflow-hidden
+        }
+    }
+    .mk_run_row {
+        border-left: 0;
+        .mk_run_row_head {
+            min-height: 48px;
+            font-size: var(--ef-text-sm);
+            &:focus-visible {
+                outline-offset: -2px;
+            }
+        }
+        .mk_run_row_objective,
+        .mk_run_row_line,
+        .mk_run_row_elapsed {
+            font-size: var(--ef-text-xs);
+        }
+        .mk_run_row_line {
+            color: var(--mk-text-muted);
+        }
+        .mk_run_row_body {
+            padding-block: 0.25rem 0.625rem;
+        }
+        // El ámbar señala quién espera; la decisión se lee sobre fondo neutro.
+        &.mk_run_row_needs_you {
+            background: transparent;
+            .mk_run_row_line {
+                color: var(--mk-warning);
+            }
+        }
+        &.mk_run_row_working .mk_run_row_status {
+            color: var(--ef-live);
+        }
+        .mk_run_row_stop {
+            color: var(--mk-danger) !important; // .text-danger de .btn-link
+        }
+    }
+    .mk_run_ask {
+        .mk_ask_actions {
+            margin-top: 0.75rem;
+        }
+    }
+
+    // La ventana mide 560 px: la tarjeta acoplada cede altura, no la cabecera.
+    &.mk_window .mk_run_card_docked .mk_run_card_rows {
+        max-height: calc(var(--mk-window-height) * 0.36);
+    }
+
+    @container ef-main (max-width: 560px) {
+        // El nombre del chat padre se acorta dentro de su botón. Si se recorta
+        // el contenedor, el centro del botón puede quedar fuera de la columna.
+        .mk_run_bar .text-truncate:has(> .mk_run_bar_parent) {
+            display: flex;
+            align-items: center;
+            gap: 0.25rem;
+        }
+        .mk_run_bar_parent {
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .mk_wait_bar {
+            flex: none;
+            flex-wrap: wrap;
+            row-gap: 0.5rem !important; // .gap-2
+            > .d-flex {
+                flex-basis: calc(100% - 2rem);
+            }
+            .mk_wait_bar_line {
+                white-space: normal;
+            }
+            .btn {
+                flex: 1 1 auto;
+            }
+        }
+        .mk_run_row .mk_run_row_body {
+            padding-inline: 0.75rem;
+        }
+    }
+    // La espera vuelve entonces a una sola línea: lo que se desplaza es el texto y
+    // los dos botones quedan siempre a la vista. Empieza antes, a 560 px, porque en
+    // la columna más estrecha la barra entera mide casi 200 px.
+    @include ef-chat-short(35rem) {
+        @container ef-main (max-width: 560px) {
+            .mk_wait_bar {
+                flex-wrap: nowrap;
+                > .d-flex {
+                    flex-basis: 0;
+                    max-height: 2.5rem;
+                    overflow-y: auto;
+                }
+                .mk_wait_bar_line,
+                .mk_wait_bar_note {
+                    flex: none;
+                    overflow-wrap: anywhere;
+                    white-space: normal;
+                }
+                .btn {
+                    flex: none;
+                }
+            }
+        }
+        // Donde el texto no cabe al lado, pasa debajo de los botones.
+        @container ef-main (max-width: 370px) {
+            .mk_wait_bar {
+                flex-wrap: wrap;
+                gap: 0.25rem !important; // .gap-2
+                max-height: #{'max(3.5rem, 16dvh)'};
+                padding-block: 0.25rem;
+                overflow-y: auto;
+                > .d-flex {
+                    flex-basis: calc(100% - 2rem);
+                    max-height: none;
+                }
+                .btn {
+                    flex: 1 1 calc(50% - 0.125rem);
+                    order: -1;
+                    min-height: 36px;
+                    padding: 0.125rem 0.25rem;
+                    line-height: 1.2;
+                    white-space: normal !important; // .text-nowrap
+                }
+            }
+        }
+    }
+    @include ef-chat-touch {
+        .mk_run_card_foot .btn,
+        .mk_run_row_actions .btn,
+        .mk_run_card_finished,
+        .mk_run_bar_parent {
+            min-height: 40px;
+        }
+    }
+}
+
+// Alto contraste del sistema. Va en el último archivo porque corrige a varios.
+@media (forced-colors: active) {
+    #{$ef-chat} {
+        // El relleno desaparece: selección y estado pasan a contorno.
+        .mk_sidebar_item.active,
+        .mk_ask_option.active,
+        .mk_slash_item.active,
+        .mk_skill.active {
+            outline: 2px solid Highlight;
+            outline-offset: -2px;
+        }
+        .mk_bubble_user,
+        .mk_send {
+            border: 1px solid ButtonText;
+        }
+        // Estos puntos son solo fondo: sin esto no se verían.
+        .mk_sidebar_unread,
+        .mk_sidebar_dot {
+            forced-color-adjust: none;
+        }
+        .mk_sidebar_unread {
+            background: Highlight;
+        }
+    }
+}

@@ -1,0 +1,501 @@
+// Conversación: una sola columna alineada con el compositor.
+
+$ef-chat-column: 53rem; // 800 px de contenido + 24 px de margen por lado
+
+#{$ef-chat} {
+    // Las piezas internas responden al ancho real de la columna, no al de la
+    // ventana: así sirven igual con el panel de artefactos o en la flotante.
+    .mk_main,
+    .mk_window_body,
+    .mk_window_composer {
+        container: ef-main / inline-size;
+    }
+
+    .mk_messages_inner {
+        max-width: $ef-chat-column;
+        padding: 1.5rem 1.5rem 0.5rem;
+    }
+
+    // La pregunta queda más cerca de su respuesta que del turno siguiente.
+    .mk_turn {
+        margin-bottom: 0;
+        animation: none;
+        &:last-child {
+            animation: ef-chat-enter var(--ef-slow) var(--ef-ease);
+        }
+    }
+    .mk_turn_assistant {
+        margin-bottom: 0.75rem;
+    }
+
+    // Los anillos de la marca firman cada respuesta en el margen de la columna.
+    // Solo donde sobra sitio: el texto no se desplaza ni pierde ancho.
+    @container ef-main (min-width: 58rem) {
+        .mk_turn_assistant {
+            position: relative;
+            &::before {
+                content: '';
+                position: absolute;
+                top: 0;
+                inset-inline-start: -2.25rem;
+                width: 1.5rem;
+                height: 1.5rem;
+                background: url('/efactusv_ai_chat_theme/static/src/img/rings.svg') center /
+                    contain no-repeat;
+            }
+        }
+    }
+
+    // La fila de hora y acciones cuelga de cada mensaje; este margen la aloja.
+    .mk_bubble {
+        margin-bottom: 2.125rem;
+        overflow-wrap: anywhere;
+    }
+    .mk_bubble_user {
+        max-width: #{'min(84%, 36rem)'};
+        padding: 0.625rem 0.875rem;
+        border: 1px solid var(--ef-user-line);
+        border-radius: var(--ef-radius-lg);
+        border-end-end-radius: var(--ef-radius-sm);
+        background: var(--ef-user) !important; // !important en origen
+        color: var(--mk-text) !important;
+        font-size: var(--ef-prose);
+        line-height: 1.5;
+        a {
+            color: var(--mk-primary);
+        }
+    }
+    .mk_bubble_assistant {
+        width: 100%;
+        padding: 0;
+        color: var(--mk-text);
+        font-size: var(--ef-prose);
+        line-height: var(--ef-leading);
+    }
+
+    .mk_bubble_user,
+    .mk_bubble_assistant {
+        .mk_msg_meta {
+            height: 28px;
+            margin-top: 0.25rem;
+            gap: 0.25rem;
+            line-height: 1;
+            transition: opacity var(--ef-fast) var(--ef-ease);
+        }
+        .mk_msg_actions {
+            gap: 0;
+            margin-left: 0;
+        }
+        .mk_msg_time {
+            margin-inline-end: 0.25rem;
+            color: var(--mk-text-muted);
+            font-size: var(--ef-text-xs);
+            font-variant-numeric: tabular-nums;
+        }
+        .mk_msg_btn,
+        .mk_msg_copy {
+            @include ef-chat-icon-button;
+            width: 28px;
+            height: 28px;
+            font-size: var(--ef-text-sm);
+            &:hover {
+                background: var(--ef-hover);
+                color: var(--mk-text);
+            }
+        }
+    }
+    // El último intercambio muestra siempre sus acciones; los demás, al pasar.
+    .mk_turn:last-child > .mk_bubble:not(:has(~ .mk_bubble)) > .mk_msg_meta {
+        opacity: 1;
+    }
+    @media (hover: none) {
+        .mk_bubble > .mk_msg_meta {
+            opacity: 1;
+        }
+    }
+
+    // Fuera del contexto del modelo: se distingue sin perder contraste.
+    .mk_turn_in_history {
+        opacity: 0.88;
+        filter: none;
+        .mk_bubble_user {
+            border-style: dashed;
+            background: transparent !important;
+        }
+        &:hover {
+            opacity: 1;
+        }
+    }
+
+    // En cola
+    .mk_bubble_queued {
+        padding-inline-end: 2.75rem;
+        border: 1px dashed var(--ef-control);
+        background: transparent !important;
+        color: var(--mk-text-muted) !important;
+        font-style: normal;
+        opacity: 1;
+        i.fa-clock-o {
+            margin-inline-end: 0 !important; // .me-2 se suma al gap
+            color: var(--mk-text-muted);
+            opacity: 1;
+        }
+        .mk_queue_cancel {
+            @include ef-chat-icon-button;
+            right: 0.375rem;
+            width: 28px;
+            height: 28px;
+            &:hover {
+                background: var(--ef-danger-bg);
+                color: var(--mk-danger);
+            }
+        }
+    }
+    .mk_turn_queued .mk_bubble {
+        margin-bottom: 0.5rem;
+    }
+
+    // Respuesta en curso: el cursor acompaña a la última línea del texto.
+    .mk_streaming {
+        &::after {
+            content: none;
+        }
+        > p:last-child::after,
+        > ul:last-child > li:last-child::after,
+        > ol:last-child > li:last-child::after {
+            content: '';
+            display: inline-block;
+            width: 2px;
+            height: 1.1em;
+            margin-inline-start: 2px;
+            vertical-align: text-bottom;
+            background: var(--ef-live-mark);
+            animation: mk-blink 1s steps(2, end) infinite;
+        }
+    }
+    .mk_thinking {
+        min-height: 1.5rem;
+        gap: 0.625rem;
+        color: var(--ef-live);
+        font-size: var(--ef-text-md);
+        font-style: normal;
+        .mk_dots span {
+            background: var(--ef-live-mark);
+        }
+    }
+
+    // Separadores de contexto y compactación
+    .mk_turn_command {
+        margin: 0.25rem 0 1.5rem;
+    }
+    .mk_context_divider {
+        gap: 0.75rem;
+    }
+    .mk_context_divider_line {
+        background: var(--mk-border);
+    }
+    .mk_context_divider_label {
+        padding: 0;
+        border: 0;
+        background: none;
+        color: var(--mk-text-muted);
+        font-size: var(--ef-text-xs);
+        letter-spacing: 0;
+        text-transform: none;
+        code {
+            color: var(--mk-text);
+            font-family: inherit;
+            font-size: var(--ef-text-xs);
+            font-weight: 600;
+        }
+    }
+    .mk_context_divider_sep,
+    .mk_context_divider_label_muted {
+        opacity: 1;
+    }
+    .mk_context_divider_summary {
+        max-width: 100%;
+        margin-top: 0.75rem;
+        padding: 0.75rem 1rem;
+        border: 1px solid var(--mk-border);
+        border-radius: var(--ef-radius);
+        background: var(--mk-bg-muted);
+        font-size: var(--ef-text-sm);
+    }
+    .mk_compact_summary_details {
+        max-width: 100%;
+        .mk_compact_summary_toggle {
+            min-height: 28px;
+            font-size: var(--ef-text-sm);
+            line-height: 1.5;
+        }
+    }
+    .mk_compact_card {
+        width: 100%;
+        max-width: 100%;
+        padding: 0.625rem 0.875rem;
+        border-radius: var(--ef-radius);
+        background: var(--mk-bg-muted);
+        font-size: var(--ef-text-sm);
+        animation: none;
+        &.mk_compact_card_error {
+            border-color: var(--ef-danger-line);
+            background: var(--ef-danger-bg);
+        }
+    }
+    .mk_compact_card_title {
+        color: var(--mk-text);
+        font-size: var(--ef-text-sm);
+        letter-spacing: 0;
+        text-transform: none;
+    }
+    .mk_compact_card_meta,
+    .mk_compact_stop {
+        font-size: var(--ef-text-xs);
+    }
+    .mk_compact_stop {
+        min-height: 24px;
+    }
+    .mk_compact_spinner {
+        color: var(--ef-live);
+    }
+    .mk_compact_card_body {
+        font-size: var(--ef-text-sm);
+    }
+
+    .mk_load_older {
+        margin-bottom: 0.75rem;
+        border-bottom: 0;
+        .btn {
+            min-height: 28px;
+            padding: 0.125rem 0.75rem;
+            font-size: var(--ef-text-sm);
+        }
+    }
+    // El texto se desvanece al llegar al compositor en vez de cortarse.
+    .mk_messages_wrap::after,
+    .mk_window_body::after {
+        content: '';
+        position: absolute;
+        inset: auto 0.75rem 0;
+        height: 1rem;
+        background: linear-gradient(to top, var(--mk-bg), transparent);
+        pointer-events: none;
+    }
+    // Fuera de la columna cuando hay margen; si no, en la esquina. Nunca sale de
+    // la conversación: si esta es más baja que el botón, lo recorta por igual
+    // arriba y abajo en lugar de dejarlo encima de otros controles.
+    .mk_messages_wrap,
+    .mk_window_body {
+        overflow: clip;
+    }
+    .mk_scroll_bottom {
+        right: #{'max(0.75rem, calc(50% - 29.5rem))'};
+        bottom: #{'min(0.75rem, calc(50% - 18px))'};
+        width: 36px;
+        height: 36px;
+        border-color: var(--mk-border-strong);
+        background: var(--ef-bg-raised);
+        color: var(--mk-text);
+        box-shadow: var(--ef-shadow);
+        &:hover {
+            border-color: var(--ef-control);
+            background: var(--ef-hover);
+        }
+    }
+
+    // Nota discreta que comparten varios módulos
+    .mk_note {
+        padding: 0.125rem 0.5rem;
+        border-radius: var(--ef-radius-sm);
+        font-size: var(--ef-text-xs);
+        i {
+            font-size: var(--ef-text-xs);
+            opacity: 1;
+        }
+    }
+    .mk_note_good {
+        background: var(--ef-ok-bg);
+        color: var(--mk-success);
+    }
+    .mk_note_warn {
+        background: var(--ef-warn-bg);
+        color: var(--mk-warning);
+    }
+
+    // Vacíos
+    .mk_empty,
+    .mk_empty_inline {
+        color: var(--mk-text-muted);
+        .mk_empty_badge {
+            width: 44px;
+            height: 44px;
+            border-radius: 0 !important; // .rounded-circle recortaría los anillos
+            background: url('/efactusv_ai_chat_theme/static/src/img/rings.svg') no-repeat center / contain;
+            i.fa {
+                display: none;
+            }
+        }
+    }
+    .mk_empty {
+        padding: 2rem 1.5rem;
+        h2 {
+            font-size: 1.25rem;
+        }
+        p {
+            font-size: var(--ef-text-md);
+        }
+        .mk_empty_badge {
+            margin-bottom: 1rem;
+        }
+    }
+    .mk_empty_inline {
+        padding-inline: 0;
+        .mk_empty_badge {
+            margin-bottom: 0.75rem !important; // .mb-3
+        }
+        p {
+            font-size: var(--ef-text-md);
+            &.fw-semibold {
+                font-size: 1.0625rem;
+            }
+        }
+    }
+    .mk_suggestions {
+        grid-template-columns: repeat(auto-fit, minmax(#{'min(100%, 15rem)'}, 1fr));
+        gap: 0.5rem;
+        max-width: 42rem;
+    }
+    .mk_suggestion {
+        min-height: 44px;
+        padding: 0.625rem 0.75rem;
+        border-color: var(--mk-border);
+        border-radius: var(--ef-radius);
+        font-size: var(--ef-text-sm);
+        &:hover {
+            border-color: var(--ef-control);
+            background: var(--ef-hover);
+            box-shadow: none;
+        }
+        .mk_suggestion_label {
+            margin-bottom: 0.125rem;
+            color: var(--mk-text);
+            font-size: var(--ef-text-sm);
+            letter-spacing: 0;
+            text-transform: none;
+        }
+    }
+
+    // Quién puede leer la conversación
+    .mk_chat_share {
+        flex-shrink: 0; // en columnas estrechas ocupa varias líneas
+        max-width: $ef-chat-column;
+        min-height: 28px;
+        padding: 0 1.5rem;
+        color: var(--mk-text-muted);
+        font-size: var(--ef-text-xs);
+    }
+    .mk_chat_share_edit {
+        min-height: 24px;
+        margin-left: 0;
+        padding: 0 0.25rem;
+        color: var(--mk-primary);
+        font-size: var(--ef-text-xs);
+    }
+
+    @include media-breakpoint-down(md) {
+        .mk_messages_inner {
+            padding: 1rem 0.75rem 0.25rem;
+        }
+    }
+    @include ef-chat-touch {
+        .mk_bubble {
+            margin-bottom: 2.75rem;
+        }
+        .mk_bubble_user,
+        .mk_bubble_assistant {
+            .mk_msg_meta {
+                height: 40px;
+                margin-top: 0;
+                opacity: 1;
+            }
+            .mk_msg_btn,
+            .mk_msg_copy {
+                width: 40px;
+                height: 40px;
+            }
+        }
+        .mk_scroll_bottom {
+            bottom: #{'min(0.75rem, calc(50% - 20px))'};
+            width: 40px;
+            height: 40px;
+        }
+        .mk_bubble_queued .mk_queue_cancel {
+            right: 0;
+            width: 40px;
+            height: 40px;
+        }
+        .mk_load_older .btn {
+            min-height: 40px;
+        }
+    }
+    // Por debajo de 300 px la fecha no cabe junto a los botones y se saldría por
+    // un lado: ocupa su propia línea, encima de ellos.
+    @container ef-main (max-width: 300px) {
+        .mk_bubble:has(> .mk_msg_meta) {
+            margin-bottom: 3.25rem;
+        }
+        .mk_bubble_user,
+        .mk_bubble_assistant {
+            .mk_msg_meta {
+                flex-direction: column;
+                align-items: flex-end;
+                gap: 0;
+                height: auto;
+                margin-top: 0.25rem;
+            }
+            .mk_msg_time {
+                margin-inline-end: 0;
+                line-height: 1rem;
+            }
+        }
+        .mk_bubble_assistant .mk_msg_meta {
+            align-items: flex-start;
+        }
+        @include ef-chat-touch {
+            .mk_bubble:has(> .mk_msg_meta) {
+                margin-bottom: 3.75rem;
+            }
+        }
+    }
+    // Columna estrecha y ventana baja: el aviso, en las menos líneas posibles.
+    @include ef-chat-short {
+        @container ef-main (max-width: 400px) {
+            .mk_chat_share {
+                padding-inline: 0.5rem;
+            }
+            .mk_chat_share_edit {
+                white-space: nowrap;
+            }
+        }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .mk_turn:last-child,
+        .mk_dots span,
+        .mk_search_pulse,
+        .mk_streaming > p:last-child::after,
+        .mk_streaming > ul:last-child > li:last-child::after,
+        .mk_streaming > ol:last-child > li:last-child::after {
+            animation: none;
+        }
+        .mk_dots span {
+            opacity: 1;
+        }
+    }
+}
+
+@keyframes ef-chat-enter {
+    from {
+        opacity: 0;
+    }
+}

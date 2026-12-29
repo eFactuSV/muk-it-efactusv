@@ -1,0 +1,10 @@
+// Oscuro: los mismos componentes con el otro mapa. Se carga solo en
+// web.assets_web_dark y siempre después de chat.dark.scss.
+
+.mk_chat,
+.mk_window,
+.mk_systray_menu {
+    @include ef-chat-tokens($ef-chat-dark);
+}
+
+@include ef-chat-menus($ef-chat-dark);
