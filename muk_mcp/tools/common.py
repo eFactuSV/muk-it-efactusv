@@ -3,6 +3,8 @@ import json
 MCP_SERVER_NAME = 'odoo-mcp-server'
 MCP_SERVER_VERSION = '1.0.0'
 
+CREDENTIAL_MODELS = ('muk_mcp.key', 'muk_mcp.generate_key', 'muk_mcp.connect')
+
 JSONRPC_VERSION = '2.0'
 
 JSONRPC_PARSE_ERROR = -32700

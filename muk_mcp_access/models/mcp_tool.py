@@ -26,6 +26,18 @@ class MCPTool(models.Model):
         return arguments.get('model'), arguments.get('ids') or arguments.get('id')
 
     @api.model
+    def _is_write_allowed(
+        self, model: str, env: Environment, enforce_scope: str | None
+    ) -> bool:
+        """Refuse a change the allowlist closes or asks the user about."""
+        rules = env['muk_mcp_access.model']
+        return (
+            super()._is_write_allowed(model, env, enforce_scope)
+            and rules._is_model_allowed(model, 'write')
+            and not rules._is_confirmation_needed(model)
+        )
+
+    @api.model
     def _call_result(
         self,
         name: str,
@@ -70,18 +82,16 @@ class MCPTool(models.Model):
         it also applies when no request is bound (cron jobs, direct ORM calls)
         and so nested tool calls cannot downgrade their caller. A caller
         supplied ``mcp_tool_category`` in the tool ``context`` argument is
-        dropped, since :meth:`_execute` merges that override on top. A payload
-        that is not a JSON object is passed through untouched so the base
-        implementation can reject and audit it.
+        dropped, since :meth:`_execute` merges that override on top.
         """
         if entry := get_tool_index(env).get(name):
-            if isinstance(arguments, dict):
-                arguments = dict(arguments)
-                if isinstance(context := arguments.get('context'), dict):
-                    arguments['context'] = {
-                        key: value
-                        for key, value in context.items()
-                        if key not in ('mcp_tool_category', 'mcp_elicitation')
-                    }
-            env = env(context={**env.context, 'mcp_tool_category': entry['category']})
+            arguments = dict(arguments or {})
+            if isinstance(context := arguments.get('context'), dict):
+                arguments['context'] = {
+                    key: value
+                    for key, value in context.items()
+                    if key not in ('mcp_tool_category', 'mcp_elicitation')
+                }
+            category = self._get_call_category(entry, arguments, env, enforce_scope)
+            env = env(context={**env.context, 'mcp_tool_category': category})
         return super()._call(name, arguments, env, enforce_scope)

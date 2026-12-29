@@ -9,6 +9,7 @@ from odoo.exceptions import AccessError
 from odoo.tests import common, tagged
 
 from odoo.addons.muk_mcp.core.tool import invalidate_registry_cache, mcp_tool
+from odoo.addons.muk_mcp.tools.uri import omit_embedded_files, record_field_uri
 
 
 @mcp_tool(
@@ -64,6 +65,7 @@ class TestMCPAccessEnforcement(common.TransactionCase):
         *,
         read: bool = True,
         write: bool = False,
+        call: bool = False,
     ) -> None:
         """Add an allowlist entry for a model with the given permissions."""
         self.access_model.create(
@@ -71,6 +73,7 @@ class TestMCPAccessEnforcement(common.TransactionCase):
                 'model_id': self.env['ir.model']._get_id(model_name),
                 'allow_read': read,
                 'allow_write': write,
+                'allow_call': call,
             }
         )
 
@@ -157,7 +160,7 @@ class TestMCPAccessEnforcement(common.TransactionCase):
         self.assertFalse(partner.exists())
 
     def test_call_method_denied_on_read_only_model_without_request(self):
-        self._allow('res.partner', read=True, write=False)
+        self._allow('res.partner', read=True, write=False, call=True)
         partner = self._new_partner('MCP_CALL_DENIED')
         with self.assertRaises(AccessError):
             self._call_tool(
@@ -172,7 +175,7 @@ class TestMCPAccessEnforcement(common.TransactionCase):
         self.assertFalse(partner.function)
 
     def test_call_method_allowed_on_write_model_without_request(self):
-        self._allow('res.partner', read=True, write=True)
+        self._allow('res.partner', read=True, write=True, call=True)
         partner = self._new_partner('MCP_CALL_OK')
         self._call_tool(
             'call_method',
@@ -203,15 +206,14 @@ class TestMCPAccessEnforcement(common.TransactionCase):
 
     def test_context_override_cannot_downgrade_write_tool(self):
         self._allow('res.partner', read=True, write=False)
-        with self.assertRaises(AccessError):
-            self._call_tool(
-                'create_records',
-                {
-                    'model': 'res.partner',
-                    'values': {'name': 'MCP_CONTEXT_DOWNGRADE'},
-                    'context': {'mcp_tool_category': 'read'},
-                },
-            )
+        arguments = {
+            'model': 'res.partner',
+            'values': {'name': 'MCP_CONTEXT_DOWNGRADE'},
+            'context': {'mcp_tool_category': 'read'},
+        }
+        for payload in (arguments, list(arguments.items())):
+            with self.subTest(payload=payload), self.assertRaises(AccessError):
+                self._call_tool('create_records', payload)
         self.assertFalse(
             self.env['res.partner'].search(
                 [('name', '=', 'MCP_CONTEXT_DOWNGRADE')],
@@ -299,3 +301,129 @@ class TestMCPAccessEnforcement(common.TransactionCase):
             self.mixin._resolve_model('res.country')._name,
             'res.country',
         )
+
+    def test_a_call_cannot_reach_an_unlisted_model(self):
+        self._allow('res.partner', write=True)
+        closed = [['code', '=', 'AT']]
+        nested = [['country_id.code', '=', 'AT']]
+        defaults = {'default_category_id': [[0, 0, {'name': 'MCP_X'}]]}
+        calls = (
+            ('search_count', {'domain': [['country_id', 'any', closed]]}),
+            ('search_count', {'domain': [['parent_id', 'any', nested]]}),
+            ('create_records', {'values': {'name': 'MCP_X'}, 'context': defaults}),
+        )
+        for name, arguments in calls:
+            with self.subTest(tool=name, **arguments), self.assertRaises(AccessError):
+                self._call_tool(name, {'model': 'res.partner', **arguments})
+
+    def test_a_command_cannot_change_a_record_outside_the_domain(self):
+        self._allow('res.partner', write=True)
+        self.access_model.search([]).domain = "[('name', '!=', 'MCP_HIDDEN')]"
+        partner = self._new_partner('MCP_TARGET')
+        child = self._new_partner('MCP_HIDDEN')
+        child.parent_id = partner
+        values = {'child_ids': [[1, child.id, {'function': 'changed'}]]}
+        with self.assertRaises(AccessError):
+            self._call_tool(
+                'update_records',
+                {'model': 'res.partner', 'ids': partner.ids, 'values': values},
+            )
+
+    def test_a_related_record_outside_its_domain_stays_hidden(self):
+        self._allow('res.partner', write=True)
+        self._allow('res.country')
+        entry = self.access_model.search([('model_name', '=', 'res.country')])
+        parent = self._new_partner('MCP_PARENT')
+        self.env['res.partner'].create(
+            [
+                {
+                    'name': f'MCP_{code}',
+                    'type': 'other',
+                    'parent_id': parent.id,
+                    'country_id': self.env.ref(f'base.{code.lower()}').id,
+                }
+                for code in ('AT', 'DE')
+            ]
+        )
+        inner = [['name', 'like', 'MCP_']]
+        path = 'country_id.code'
+        conditions = (
+            [path, '=', 'DE'],
+            ['child_ids.country_id.code', '=', 'DE'],
+            ['country_id', 'any', [['code', '=', 'DE']]],
+        )
+        calls = (
+            ('export_records', {'fields': ['country_id/code']}),
+            ('export_records', {'fields': ['child_ids/country_id/code']}),
+        )
+        for hidden in (False, True):
+            entry.domain = "[('code', '=', 'AT')]" if hidden else False
+            for condition in conditions:
+                with self.subTest(condition=condition, hidden=hidden):
+                    result = self._call_tool(
+                        'search_count',
+                        {'model': 'res.partner', 'domain': [*inner, condition]},
+                    )
+                    self.assertEqual(bool(result['count']), not hidden)
+            for name, arguments in calls:
+                call = {'model': 'res.partner', 'domain': inner, **arguments}
+                with self.subTest(tool=name, hidden=hidden, **arguments):
+                    if hidden:
+                        with self.assertRaises(AccessError):
+                            self._call_tool(name, call)
+                    else:
+                        self.assertTrue(self._call_tool(name, call))
+        visible = {'model': 'res.partner', 'domain': [['name', '=', 'MCP_AT']]}
+        for name, arguments in (calls[0], *calls[2:]):
+            with self.subTest(tool=name, visible=True, **arguments):
+                self.assertTrue(self._call_tool(name, {**visible, **arguments}))
+
+    def test_an_embedded_image_is_restored_only_from_a_readable_record(self):
+        self._allow('res.partner')
+        self._allow('res.company', write=True)
+        partner = self.env['res.partner'].create(
+            {
+                'name': 'Image source',
+                'comment': '<img src="data:image/png;base64,iVBORw0KGgo=">',
+            }
+        )
+        uri = record_field_uri('res.partner', partner.id, 'comment')
+        arguments = {
+            'model': 'res.company',
+            'ids': self.env.company.ids,
+            'values': {'report_footer': omit_embedded_files(partner.comment, uri)},
+        }
+        self._call_tool('update_records', arguments)
+        self.assertEqual(self.env.company.report_footer, partner.comment)
+        entry = self.access_model.search([('model_name', '=', 'res.partner')])
+        entry.domain = repr([('id', '!=', partner.id)])
+        with self.assertRaisesRegex(AccessError, 'not accessible via MCP'):
+            self._call_tool('update_records', arguments)
+
+    def test_methods_run_only_where_the_entry_allows_them(self):
+        partner, hidden = map(self._new_partner, ('MCP_TARGET', 'MCP_HIDDEN'))
+        call = {'model': 'res.partner', 'ids': partner.ids}
+        read = {**call, 'method': 'web_read', 'args': [{'name': {}}]}
+        copy = {**call, 'method': 'copy'}
+        self.assertTrue(self._call_tool('call_method', copy))
+        self._allow('res.partner')
+        entry = self.access_model.search([('model_name', '=', 'res.partner')])
+        entry.domain = "[('name', '!=', 'MCP_HIDDEN')]"
+        cases = (
+            (False, False, ()),
+            (False, True, ()),
+            (True, False, (read,)),
+            (True, True, (read, copy)),
+        )
+        for methods, write, allowed in cases:
+            entry.write({'allow_call': methods, 'allow_write': write})
+            for arguments in (read, copy, {**read, 'ids': hidden.ids}):
+                with self.subTest(methods=methods, write=write, **arguments):
+                    if arguments in allowed:
+                        self.assertTrue(self._call_tool('call_method', arguments))
+                    else:
+                        with self.assertRaises(AccessError):
+                            self._call_tool('call_method', arguments)
+        unlisted = {'model': 'res.country', 'method': 'search_count', 'args': [[]]}
+        with self.assertRaises(AccessError):
+            self._call_tool('call_method', unlisted)

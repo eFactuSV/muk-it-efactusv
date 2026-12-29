@@ -121,6 +121,15 @@ class TestMcpTool(common.TransactionCase):
         self.assertIn('count', result)
         self.assertGreater(result['count'], 0)
 
+    def test_tools_cannot_reach_the_keys(self):
+        for model, method in (
+            ('muk_mcp.key', 'generate_playground_key'),
+            ('muk_mcp.generate_key', 'action_make_key'),
+            ('muk_mcp.connect', 'action_generate_key'),
+        ):
+            with self.subTest(model), self.assertRaisesRegex(UserError, 'not found'):
+                self._call('call_method', {'model': model, 'method': method})
+
     def test_create_and_delete_handler(self):
         created = self._call('create_records', {
             'model': 'res.partner.category',
@@ -339,6 +348,51 @@ class TestMcpTool(common.TransactionCase):
             self.assertEqual(with_override[0]['id'], archived.id)
         finally:
             archived.unlink()
+
+    def test_embedded_images_are_read_as_references_and_written_back(self):
+        self.user.groups_id += self.env.ref('base.group_partner_manager')
+        image = f'<img src="data:image/png;base64,{PNG}">'
+        partner = self.partner_a
+        partner.comment = f'<p>Before</p>{image}'
+        target = {'model': 'res.partner', 'ids': partner.ids}
+        [row] = self._call(
+            'read_records', {**target, 'fields': ['comment']}, user=self.user
+        )
+        self.assertNotIn('base64', row['comment'])
+        edited = row['comment'].replace('Before', 'After') + image
+        for tool, arguments in (
+            ('update_records', {'values': {'comment': edited}}),
+            ('call_method', {'method': 'write', 'args': [{'comment': edited}]}),
+        ):
+            with self.subTest(tool):
+                partner.comment = f'<p>Before</p>{image}'
+                self._call(tool, {**target, **arguments}, user=self.user)
+                self.assertIn('After', partner.comment)
+                self.assertEqual(partner.comment.count(PNG), 2)
+        partner.comment = False
+        with self.assertRaisesRegex(UserError, 'does not exist'):
+            self._call(
+                'update_records',
+                {**target, 'values': {'comment': edited}},
+                user=self.user,
+            )
+
+    def test_post_message_notifies_the_mentioned_contacts(self):
+        for text, notified in (('@Partner B', self.partner_b), ('Partner B', [])):
+            with self.subTest(text):
+                result = self._call(
+                    'post_message',
+                    {
+                        'model': 'res.partner',
+                        'id': self.partner_a.id,
+                        'body': '<a data-oe-model="res.partner" '
+                        f'data-oe-id="{self.partner_b.id}">{text}</a>',
+                        'type': 'note',
+                    },
+                    user=self.user,
+                )
+                message = self.env['mail.message'].browse(result['id'])
+                self.assertEqual(list(message.notified_partner_ids), list(notified))
 
     def test_chatter_tools_post_and_read_back(self):
         for kind, subtype in (

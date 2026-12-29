@@ -22,6 +22,7 @@ from odoo.addons.muk_mcp.tools.logger import LoggerProxy
 from odoo.addons.muk_mcp.tools.protocol import (
     ToolContent, format_internal_error, make_text_content, make_tool_result,
 )
+from odoo.addons.muk_mcp.tools.uri import EMBEDDED_REFERENCE
 
 class MCPTool(models.Model):
 
@@ -108,6 +109,23 @@ class MCPTool(models.Model):
         return result
 
     @api.model
+    def _is_write_allowed(self, model, env, enforce_scope):
+        """Return whether a call may change a model."""
+        return enforce_scope != 'read'
+
+    @api.model
+    def _get_call_category(self, entry, arguments, env, enforce_scope):
+        """Return the category a call runs with."""
+        model, method = str(arguments.get('model')), str(arguments.get('method'))
+        if entry.get('method') != '_mcp_call_method' or self._is_write_allowed(
+            model, env, enforce_scope
+        ):
+            return entry['category']
+        methods = (getattr(cls, method, None) for cls in type(env.get(model)).mro())
+        marks = (func._readonly for func in methods if hasattr(func, '_readonly'))
+        return 'read' if next(marks, False) else entry['category']
+
+    @api.model
     def _check_scope(self, category, enforce_scope):
         if enforce_scope == 'read' and category != 'read':
             raise MCPScopeDenied(_(
@@ -177,9 +195,17 @@ class MCPTool(models.Model):
     def _execute(self, name, arguments, env, enforce_scope):
         if not (entry := get_tool_index(env).get(name)):
             raise UserError(_("Tool not found: %s", name))
-        self._check_scope(entry['category'], enforce_scope)
+        category = self._get_call_category(entry, arguments, env, enforce_scope)
+        self._check_scope(category, enforce_scope)
+        if category != entry['category']:
+            env.cr.execute('SET TRANSACTION READ ONLY')
         if isinstance(context_override := arguments.pop('context', None), dict):
             env = env(context={**env.context, **context_override})
+        if category != 'read':
+            restore = env['muk_mcp.mixin']._mcp_embedded_file
+            arguments = json.loads(
+                EMBEDDED_REFERENCE.sub(restore, json.dumps(arguments))
+            )
         if entry['kind'] == 'db':
             text = self.sudo().browse(entry['id'])._run(arguments, env)
             raw_result = None

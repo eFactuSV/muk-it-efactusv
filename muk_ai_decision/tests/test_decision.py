@@ -78,11 +78,12 @@ class TestDecision(DecisionTestCommon):
 
     @classmethod
     def setUpClass(cls) -> None:
-        """Activate the hosted TypeSafe account with a key, on an empty log."""
+        """Activate the hosted TypeSafe account on an empty log and ledger."""
         super().setUpClass()
         cls.typesafe = cls.env.ref('muk_ai_decision.provider_typesafe')
         cls.typesafe.write({'api_key': 'test-key', 'active': True})
         cls.env['muk_ai.decision.log'].search([]).unlink()
+        cls.env['muk_ai.usage'].search([('purpose', '=', 'decision')]).unlink()
         cls.jev = cls.env.ref('muk_ai_decision.model_jev')
 
     # ----------------------------------------------------------
@@ -151,7 +152,7 @@ class TestDecision(DecisionTestCommon):
             ) as rounds,
         ):
             result = self._decide(min_confidence=0.75)
-        self.assertEqual(result['model'], 'claude-haiku-4-5')
+        self.assertEqual(result['model'], 'claude-haiku-5-5')
         self.assertEqual(
             result['answers'],
             {
@@ -173,7 +174,7 @@ class TestDecision(DecisionTestCommon):
         )
         luna, haiku = rounds
         self.assertEqual(
-            (luna['model'], haiku['model']), ('gpt-5.6-luna', 'claude-haiku-4-5')
+            (luna['model'], haiku['model']), ('gpt-6-luna', 'claude-haiku-5-5')
         )
         self.assertEqual(luna['reasoning_effort'], 'low')
         schema = luna['text_schema']['schema']
@@ -202,7 +203,7 @@ class TestDecision(DecisionTestCommon):
                 self.assertRaisesRegex(UserError, message),
             ):
                 self._decide(model=self.jev)
-        luna = self.env.ref('muk_ai_decision.model_gpt_5_6_luna_decision')
+        luna = self.env.ref('muk_ai_decision.model_gpt_6_luna_decision')
         with (
             self._mock_responses(
                 [text_payload(json.dumps(LLM_ANSWER))], repeat_last=True

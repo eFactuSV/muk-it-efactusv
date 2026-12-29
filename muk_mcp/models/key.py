@@ -183,13 +183,3 @@ class MCPKey(models.Model):
         except Exception:
             pass
         return self.sudo().browse(row[0])
-
-    # ----------------------------------------------------------
-    # ORM
-    # ----------------------------------------------------------
-
-    def write(self, vals):
-        result = super().write(vals)
-        if 'user_id' in vals:
-            self.check_access('write')
-        return result

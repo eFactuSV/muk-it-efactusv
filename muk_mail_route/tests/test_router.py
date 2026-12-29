@@ -3,7 +3,7 @@ from __future__ import annotations
 from unittest.mock import patch
 
 from odoo import fields, models
-from odoo.exceptions import AccessError
+from odoo.exceptions import AccessError, UserError
 from odoo.tests.common import new_test_user, tagged
 
 from odoo.addons.mail.tests.common import MailCommon
@@ -145,7 +145,19 @@ class TestRouter(MailCommon):
             }
         )
 
-        msg = self._post_message(subject='To Existing')
+        notified, follower = self.env['res.partner'].create(
+            [
+                {'name': 'Notified', 'email': 'notified@example.com'},
+                {'name': 'Follower', 'email': 'follower@example.com'},
+            ]
+        )
+        self.partner_target.message_subscribe((notified | follower).ids)
+        msg = self.container.message_post(
+            body='To Existing',
+            message_type='comment',
+            subtype_xmlid='mail.mt_comment',
+            partner_ids=notified.ids,
+        )
         wizard = self.env['muk_mail_route.router'].create(
             {
                 'configuration_id': config.id,
@@ -154,12 +166,7 @@ class TestRouter(MailCommon):
             }
         )
 
-        with patch.object(
-            type(self.partner_target),
-            '_notify_thread',
-            autospec=True,
-        ) as notify_mock:
-            action = wizard.action_route()
+        action = wizard.action_route()
 
         self.assertEqual(action.get('res_model'), 'res.partner')
         self.assertEqual(action.get('res_id'), self.partner_target.id)
@@ -168,7 +175,49 @@ class TestRouter(MailCommon):
         self.assertEqual(msg.model, 'res.partner')
         self.assertEqual(msg.res_id, self.partner_target.id)
         self.assertTrue(msg.is_internal)
-        self.assertTrue(notify_mock.called)
+        self.assertEqual(msg.notification_ids.res_partner_id, notified | follower)
+
+    def test_moving_needs_write_access_and_leaves_channels_alone(self):
+        config = self.env['muk_mail_route.configuration'].create(
+            {
+                'name': 'Create Channel',
+                'model_id': self.env['ir.model']._get_id('discuss.channel'),
+                'route_type': 'new',
+                'code': "values = {'name': 'Moved'}",
+            }
+        )
+        user = new_test_user(
+            self.env,
+            'route_mover',
+            groups='base.group_user,muk_mail_route.group_mail_route_user',
+        )
+        channel = self.env['discuss.channel'].create({'name': 'Source'})
+        for source, allowed in (
+            (self.container, True),
+            (self.partner_target, False),
+            (channel, False),
+        ):
+            for single in (False, True):
+                with self.subTest(source=source._name, single=single):
+                    msg = source.message_post(body='Test', message_type='comment')
+                    wizard = (
+                        self.env['muk_mail_route.router']
+                        .with_user(user)
+                        .with_context(mail_route_single_record=single)
+                        .create(
+                            {
+                                'configuration_id': config.id,
+                                'message_ids': [fields.Command.set(msg.ids)],
+                            }
+                        )
+                    )
+                    if allowed:
+                        wizard.action_route()
+                        self.assertEqual(msg.model, 'discuss.channel')
+                        continue
+                    with self.assertRaises(UserError):
+                        wizard.action_route()
+                    self.assertEqual((msg.model, msg.res_id), (source._name, source.id))
 
     def test_route_existing_without_notify_keeps_the_message_public(self):
         config = self.env['muk_mail_route.configuration'].create(

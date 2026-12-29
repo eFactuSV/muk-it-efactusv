@@ -1,8 +1,7 @@
 from __future__ import annotations
 
-import inspect
 import secrets
-from collections.abc import Callable
+from re import Match
 from typing import Any
 
 from odoo import _, api, models
@@ -42,8 +41,15 @@ class MCPMixin(models.AbstractModel):
                 )
             )
         if category == 'write':
+            self._mcp_assert_defaults_allowed(self.env.context)
             self._mcp_assert_confirmed(model)
         return result
+
+    @api.model
+    def _mcp_embedded_file(self, reference: Match) -> str:
+        """Look the file up as a read, whatever the tool does with it."""
+        reader = self.with_context(mcp_tool_category='read')
+        return super(MCPMixin, reader)._mcp_embedded_file(reference)
 
     @api.model
     def _mcp_confirmation_names(self, model: str, target: Any, ids: Any) -> str:
@@ -113,17 +119,68 @@ class MCPMixin(models.AbstractModel):
         :raise AccessError: when a field path of the domain passes through a
             model that is not readable via MCP.
         """
-        for leaf in coerce_json_value(domain) or []:
-            if isinstance(leaf, (list, tuple)) and len(leaf) == 3:
-                path = str(leaf[0]).split('.')
-                self._mcp_assert_path_allowed(
-                    model, [*path, ''] if leaf[1] in ('any', 'not any') else path
-                )
+        base = self._mcp_restrict_domain(model, domain)
         extra = self._mcp_record_domain(model)
         if extra is None:
+            return base
+        return expression.AND([base or [], extra])
+
+    @api.model
+    def _mcp_restrict_domain(self, model: str, domain: Any) -> Any:
+        """Return a domain that tests related records only where they are exposed.
+
+        :raise AccessError: when a path passes through an unexposed model.
+        """
+        leaves = coerce_json_value(domain)
+        if not isinstance(leaves, (list, tuple)):
             return domain
-        base = coerce_json_value(domain) or []
-        return expression.AND([base, extra])
+        return [
+            self._mcp_restrict_leaf(model, leaf)
+            if isinstance(leaf, (list, tuple)) and len(leaf) == 3
+            else leaf
+            for leaf in leaves
+        ]
+
+    @api.model
+    def _mcp_restrict_leaf(self, model: str, leaf: list | tuple) -> list | tuple:
+        """Merge the record domains of the related models into one condition."""
+        name, _dot, rest = str(leaf[0]).partition('.')
+        field = self.env[model]._fields.get(name)
+        nested = leaf[1] in ('any', 'not any')
+        if not field or not field.relational or not (rest or nested):
+            return leaf
+        reader = self.with_context(mcp_tool_category='read')
+        comodel = reader._resolve_model(field.comodel_name)._name
+        extra = self._mcp_record_domain(comodel)
+        if rest:
+            inner = [reader._mcp_restrict_leaf(comodel, [rest, *leaf[1:]])]
+            if extra is None and inner == [[rest, *leaf[1:]]]:
+                return leaf
+        else:
+            inner = reader._mcp_restrict_domain(comodel, leaf[2])
+        operator = 'any' if rest else leaf[1]
+        return [name, operator, expression.AND([inner, extra or []])]
+
+    @api.model
+    def _mcp_assert_defaults_allowed(self, context: dict[str, Any]) -> None:
+        """Assert no default value of a context changes related records.
+
+        :raise AccessError: when a default holds an x2many command that
+            creates, updates or deletes records while an allowlist is active.
+        """
+        commands = [
+            command
+            for name, value in context.items()
+            if name.startswith('default_') and isinstance(value, (list, tuple))
+            for command in value
+            if isinstance(command, (list, tuple))
+            and command
+            and command[0] in (0, 1, 2)
+        ]
+        if commands and self.env['muk_mcp_access.model']._is_active():
+            raise AccessError(
+                _('Default values cannot change related records via MCP.')
+            )
 
     @api.model
     def _mcp_assert_records_allowed(self, model: str, ids) -> None:
@@ -132,17 +189,11 @@ class MCPMixin(models.AbstractModel):
         :raise AccessError: when any record lies outside the configured domain.
         """
         extra = self._mcp_record_domain(model)
-        ids = normalize_ids(ids)
-        if extra is None or not ids:
+        if extra is None:
             return
-        allowed = set(
-            self.env[model]
-            .with_context(active_test=False)
-            .search(
-                expression.AND([[('id', 'in', ids)], extra]),
-            )
-            .ids
-        )
+        ids = normalize_ids(ids)
+        records = self.env[model].with_context(active_test=False)
+        allowed = set(records.search(expression.AND([[('id', 'in', ids)], extra])).ids)
         forbidden = [rid for rid in ids if rid not in allowed]
         if forbidden:
             raise AccessError(
@@ -152,64 +203,6 @@ class MCPMixin(models.AbstractModel):
                     model=model,
                 )
             )
-
-    @api.model
-    def _mcp_merge_method_domain(
-        self,
-        model: str,
-        unbound: Callable,
-        args: list,
-        kwargs: dict,
-    ) -> tuple[list, dict]:
-        """Merge the model's record domain into the ``domain`` argument of a method.
-
-        Returns the arguments unchanged for a method that takes no domain.
-        """
-        signature = inspect.signature(unbound)
-        parameter = signature.parameters.get('domain')
-        if parameter is None:
-            return args, kwargs
-        index = list(signature.parameters).index('domain') - 1
-        if parameter.kind is parameter.POSITIONAL_OR_KEYWORD and index < len(args):
-            args = list(args)
-            args[index] = self._mcp_apply_domain(model, args[index])
-            return args, kwargs
-        kwargs = dict(kwargs)
-        kwargs['domain'] = self._mcp_apply_domain(model, kwargs.get('domain') or [])
-        return args, kwargs
-
-    @api.model
-    def _mcp_call_model_method(
-        self,
-        target: models.BaseModel,
-        method: str,
-        unbound: Callable,
-        args: list,
-        kwargs: dict,
-    ) -> Any:
-        """Restrict an ``@api.model`` call to the model's configured record domain.
-
-        Merges the domain into the method's ``domain`` argument so queries
-        such as ``search_read`` cannot reach outside it, and asserts the
-        records the call returns stay inside it.
-
-        :raise AccessError: when the call returns records outside the
-            configured domain.
-        """
-        model = target._name
-        if self._mcp_record_domain(model) is None:
-            return super()._mcp_call_model_method(
-                target,
-                method,
-                unbound,
-                args,
-                kwargs,
-            )
-        args, kwargs = self._mcp_merge_method_domain(model, unbound, args, kwargs)
-        result = super()._mcp_call_model_method(target, method, unbound, args, kwargs)
-        if isinstance(result, models.BaseModel) and result._name == model:
-            self._mcp_assert_records_allowed(model, result.ids)
-        return result
 
     @api.model
     def _resolve_resource_target(self, uri: str) -> tuple[models.BaseModel, str]:
@@ -226,19 +219,36 @@ class MCPMixin(models.AbstractModel):
         return record, field
 
     @api.model
-    def _mcp_assert_path_allowed(self, model: str, path: list[str]) -> None:
+    def _mcp_assert_path_allowed(
+        self,
+        model: str,
+        path: list[str],
+        domain: Any = None,
+    ) -> None:
         """Assert every model a field path passes through is readable via MCP.
 
-        :raise AccessError: when a related model on the path is not exposed.
+        With a domain, the related records of its matches are checked as well.
+
+        :raise AccessError: when a related model or record is not exposed.
         """
-        target = self._resolve_model(model)
-        for name in path[:-1]:
+        source = target = self._resolve_model(model)
+        for index, name in enumerate(path[:-1], 1):
             field = target._fields.get(name)
             if not field or not field.relational:
                 return
             target = self.with_context(mcp_tool_category='read')._resolve_model(
                 field.comodel_name
             )
+            extra = self._mcp_record_domain(target._name)
+            if extra is None or domain is None:
+                continue
+            related = target.with_context(active_test=False)
+            hidden = related._search([('id', 'not in', related._search(extra))])
+            prefix = '.'.join(path[:index])
+            matches = source.with_context(active_test=False).search(
+                expression.AND([domain, [(prefix, 'in', hidden)]]), limit=1
+            )
+            self._mcp_assert_records_allowed(target._name, matches.mapped(prefix).ids)
 
     @api.model
     def _mcp_assert_commands_allowed(self, model: str, values: dict) -> None:
@@ -252,13 +262,15 @@ class MCPMixin(models.AbstractModel):
             field = fields.get(name)
             if not field or field.type not in ('one2many', 'many2many'):
                 continue
-            for command in commands if isinstance(commands, list) else []:
-                if isinstance(command, list | tuple) and command[:1] in ([0], [1], [2]):
+            for command in commands if isinstance(commands, (list, tuple)) else []:
+                if not isinstance(command, (list, tuple)) or not command:
+                    continue
+                if field.type == 'one2many' or command[0] in (0, 1, 2):
                     self._resolve_model(field.comodel_name)
-                    if len(command) > 2 and isinstance(command[2], dict):
-                        self._mcp_assert_commands_allowed(
-                            field.comodel_name, command[2]
-                        )
+                if command[0] in (1, 2):
+                    self._mcp_assert_records_allowed(field.comodel_name, command[1])
+                if len(command) > 2 and isinstance(command[2], dict):
+                    self._mcp_assert_commands_allowed(field.comodel_name, command[2])
 
     # ----------------------------------------------------------
     # Functions
@@ -277,8 +289,11 @@ class MCPMixin(models.AbstractModel):
         delivery: str = 'inline',
     ) -> dict[str, Any]:
         """Refuse an export whose field paths pass through an unexposed model."""
+        scope = [('id', 'in', normalize_ids(ids))]
+        if not ids:
+            scope = self._mcp_apply_domain(model, domain) or []
         for path in fields or []:
-            self._mcp_assert_path_allowed(model, path.split('/'))
+            self._mcp_assert_path_allowed(model, path.split('/'), scope)
         return super()._mcp_export_records(
             model,
             fields,
@@ -313,12 +328,15 @@ class MCPMixin(models.AbstractModel):
         args: str | None = None,
         kwargs: dict[str, Any] | None = None,
     ) -> Any:
-        """Refuse x2many commands in the arguments that write to an unexposed model."""
-        keyword = coerce_json_value(kwargs) or {}
-        for value in [*(coerce_json_value(args) or []), *keyword.values()]:
-            for values in value if isinstance(value, list) else [value]:
-                if isinstance(values, dict):
-                    self._mcp_assert_commands_allowed(model, values)
+        """Refuse a method call on a model whose entry does not allow them."""
+        if not self.env['muk_mcp_access.model']._is_model_allowed(model, 'call'):
+            raise AccessError(
+                _(
+                    'Methods of %(model)r cannot be called via MCP. An administrator '
+                    'can allow it with "Methods" in the model access list.',
+                    model=model,
+                )
+            )
         return super()._mcp_call_method(
             model, method, ids=ids, args=args, kwargs=kwargs
         )
